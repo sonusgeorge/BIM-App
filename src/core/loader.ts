@@ -8,8 +8,16 @@ import {
   cacheKey,
   deleteCachedFragments,
   getCachedFragments,
+  getCachedUnitSystem,
   putCachedFragments,
+  putCachedUnitSystem,
 } from "./cache";
+import {
+  detectUnitsFromIfc,
+  IMPERIAL_UNITS,
+  METRIC_UNITS,
+  setModelUnits,
+} from "./units";
 
 const inFlight = new Set<string>();
 
@@ -68,6 +76,11 @@ export async function loadModelFile(
       console.warn("[bim-viewer] fragments cache unavailable:", error);
     }
     if (cached) {
+      const cachedSystem = await getCachedUnitSystem(key).catch(() => undefined);
+      setModelUnits(
+        modelId,
+        cachedSystem === "imperial" ? IMPERIAL_UNITS : METRIC_UNITS,
+      );
       try {
         await fragments.core.load(cached, { modelId });
         return { modelId, fromCache: true };
@@ -85,6 +98,16 @@ export async function loadModelFile(
         `"${file.name}" couldn't be read as an IFC file. Export it from Revit via File → Export → IFC and try again.`,
       );
     }
+
+    // Units are declared near the top of the file (IFCUNITASSIGNMENT).
+    const headerText = new TextDecoder().decode(
+      buffer.subarray(0, Math.min(buffer.length, 500_000)),
+    );
+    const units = detectUnitsFromIfc(headerText);
+    setModelUnits(modelId, units);
+    putCachedUnitSystem(key, units.system).catch((error) =>
+      console.warn("[bim-viewer] units cache unavailable:", error),
+    );
 
     const ifcLoader = components.get(OBC.IfcLoader);
     await ifcLoader.load(buffer, false, modelId, {

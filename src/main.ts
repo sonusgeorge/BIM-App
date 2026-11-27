@@ -3,17 +3,25 @@ import * as BUI from "@thatopen/ui";
 import * as OBC from "@thatopen/components";
 import { createViewer } from "./core/viewer";
 import { initLoading, loadModelFile } from "./core/loader";
+import { pruneStaleCache } from "./core/cache";
 import { createLayout } from "./ui/layout";
 import { createToolbar, type ToolbarHandlers } from "./ui/toolbar";
 import { createTreePanel } from "./ui/panels/tree";
 import { createPropertiesPanel } from "./ui/panels/properties";
+import { createPlansPanel } from "./ui/panels/plans";
+import { createFinderSection } from "./ui/panels/finder";
+import { createQuantitiesPanel } from "./ui/panels/quantities";
 import { showProgress, showStatus } from "./ui/status";
+import { registerIcons } from "./ui/icons";
 import { enableDropzone } from "./features/dropzone";
 import { setupSelection } from "./features/selection";
 import { hideSelected, isolateSelected, showAll } from "./features/visibility";
 import { fitToView } from "./features/camera";
-import { registerIcons } from "./ui/icons";
-import { pruneStaleCache } from "./core/cache";
+import { ToolCoordinator, wireEscKey, type ToolId } from "./features/tools";
+import { setupSections } from "./features/sections";
+import { setupMeasurements } from "./features/measurements";
+import { setupFloorPlans } from "./features/floorplans";
+import { setupFinder } from "./features/finder";
 
 async function main() {
   BUI.Manager.init();
@@ -27,9 +35,19 @@ async function main() {
 
   const viewer = createViewer(layout.viewport);
   await initLoading(viewer);
+  const fragments = viewer.components.get(OBC.FragmentsManager);
 
   setupSelection(viewer);
   layout.setRightPanel(createPropertiesPanel(viewer));
+  layout.setQuantitiesPanel(createQuantitiesPanel(viewer));
+
+  const coordinator = new ToolCoordinator();
+  wireEscKey(coordinator);
+  const sections = setupSections(viewer, layout.viewport);
+  coordinator.register("section", sections);
+  const measurements = setupMeasurements(viewer);
+  coordinator.register("length", measurements.length);
+  coordinator.register("area", measurements.area);
 
   const openFile = async (file: File) => {
     try {
@@ -39,9 +57,7 @@ async function main() {
       );
       showProgress("", null);
       // Frame the building automatically when it's the first model opened.
-      if (viewer.components.get(OBC.FragmentsManager).list.size === 1) {
-        await fitToView(viewer);
-      }
+      if (fragments.list.size === 1) await fitToView(viewer);
       showStatus(
         result.fromCache
           ? `${file.name} loaded from cache.`
@@ -66,9 +82,37 @@ async function main() {
     onHide: () => runAction(hideSelected(viewer)),
     onIsolate: () => runAction(isolateSelected(viewer)),
     onShowAll: () => runAction(showAll(viewer)),
+    onToggleSection: () => coordinator.toggle("section"),
+    onClearSections: () => sections.clearAll(),
+    onToggleLength: () => coordinator.toggle("length"),
+    onToggleArea: () => coordinator.toggle("area"),
+    onClearMeasurements: () => measurements.clearAll(),
   };
-  layout.setToolbar(createToolbar(handlers));
-  layout.setLeftPanel(createTreePanel(viewer));
+  const toolbar = createToolbar(handlers);
+  coordinator.onChanged.add(toolbar.setActiveTool);
+  const toolHints: Record<ToolId, string> = {
+    section: "Double-click a surface to cut there; drag the arrow to slide the cut. Esc to finish.",
+    length: "Double-click two points to measure a distance. Esc to finish.",
+    area: "Double-click each corner, then press Enter to finish. Esc to cancel.",
+  };
+  coordinator.onChanged.add((id) => {
+    if (id) showStatus(toolHints[id], "info");
+  });
+  layout.setToolbar(toolbar.element);
+
+  const syncToolEnablement = () => {
+    const hasModels = fragments.list.size > 0;
+    toolbar.setToolsEnabled(hasModels);
+    if (!hasModels) coordinator.deactivateAll();
+  };
+  fragments.list.onItemSet.add(syncToolEnablement);
+  fragments.list.onItemDeleted.add(syncToolEnablement);
+  syncToolEnablement();
+
+  const finder = setupFinder(viewer);
+  layout.setLeftPanel(createTreePanel(viewer, createFinderSection(finder, viewer)));
+  const floorPlans = setupFloorPlans(viewer);
+  layout.setFloorPlansPanel(createPlansPanel(floorPlans));
 
   enableDropzone(layout.viewport, (files) => {
     for (const file of files) void openFile(file);

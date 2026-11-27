@@ -38,8 +38,23 @@ export async function deleteCachedFragments(key: string): Promise<void> {
 /** Removes entries written by other fragments versions (unreadable now). */
 export async function pruneStaleCache(): Promise<number> {
   const stale = (await keys(store)).filter(
-    (k) => typeof k !== "string" || !k.startsWith(FORMAT_PREFIX),
+    (k) =>
+      typeof k !== "string" ||
+      (!k.startsWith(FORMAT_PREFIX) && !k.startsWith("units|")),
   );
   if (stale.length > 0) await delMany(stale, store);
   return stale.length;
+}
+
+export async function getCachedUnitSystem(
+  key: string,
+): Promise<"metric" | "imperial" | undefined> {
+  return get(`units|${key}`, store);
+}
+
+export async function putCachedUnitSystem(
+  key: string,
+  system: "metric" | "imperial",
+): Promise<void> {
+  await set(`units|${key}`, system, store);
 }

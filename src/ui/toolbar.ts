@@ -1,4 +1,5 @@
 import * as BUI from "@thatopen/ui";
+import type { ToolId } from "../features/tools";
 
 export interface ToolbarHandlers {
   onOpenFile(file: File): void;
@@ -6,9 +7,20 @@ export interface ToolbarHandlers {
   onHide(): void;
   onIsolate(): void;
   onShowAll(): void;
+  onToggleSection(): void;
+  onClearSections(): void;
+  onToggleLength(): void;
+  onToggleArea(): void;
+  onClearMeasurements(): void;
 }
 
-export function createToolbar(handlers: ToolbarHandlers): HTMLElement {
+export interface Toolbar {
+  element: HTMLElement;
+  setActiveTool(id: ToolId | null): void;
+  setToolsEnabled(enabled: boolean): void;
+}
+
+export function createToolbar(handlers: ToolbarHandlers): Toolbar {
   const openFile = () => {
     const input = document.createElement("input");
     input.type = "file";
@@ -23,7 +35,7 @@ export function createToolbar(handlers: ToolbarHandlers): HTMLElement {
     input.click();
   };
 
-  return BUI.Component.create<HTMLElement>(() => {
+  const element = BUI.Component.create<HTMLElement>(() => {
     return BUI.html`
       <bim-toolbar>
         <bim-toolbar-section label="File">
@@ -31,16 +43,49 @@ export function createToolbar(handlers: ToolbarHandlers): HTMLElement {
             @click=${openFile}></bim-button>
         </bim-toolbar-section>
         <bim-toolbar-section label="View">
-          <bim-button label="Fit" icon="mdi:fit-to-screen"
+          <bim-button data-needs-model label="Fit" icon="mdi:fit-to-screen"
             @click=${() => handlers.onFit()}></bim-button>
-          <bim-button label="Hide" icon="mdi:eye-off"
+          <bim-button data-needs-model label="Hide" icon="mdi:eye-off"
             @click=${() => handlers.onHide()}></bim-button>
-          <bim-button label="Isolate" icon="mdi:filter"
+          <bim-button data-needs-model label="Isolate" icon="mdi:filter"
             @click=${() => handlers.onIsolate()}></bim-button>
-          <bim-button label="Show all" icon="mdi:eye"
+          <bim-button data-needs-model label="Show all" icon="mdi:eye"
             @click=${() => handlers.onShowAll()}></bim-button>
+        </bim-toolbar-section>
+        <bim-toolbar-section label="Section">
+          <bim-button data-needs-model data-tool="section" label="Section"
+            icon="mdi:knife" @click=${() => handlers.onToggleSection()}></bim-button>
+          <bim-button data-needs-model label="Clear cuts" icon="mdi:delete-sweep"
+            @click=${() => handlers.onClearSections()}></bim-button>
+        </bim-toolbar-section>
+        <bim-toolbar-section label="Measure">
+          <bim-button data-needs-model data-tool="length" label="Distance"
+            icon="mdi:ruler" @click=${() => handlers.onToggleLength()}></bim-button>
+          <bim-button data-needs-model data-tool="area" label="Area"
+            icon="mdi:ruler-square" @click=${() => handlers.onToggleArea()}></bim-button>
+          <bim-button data-needs-model label="Clear" icon="mdi:eraser"
+            @click=${() => handlers.onClearMeasurements()}></bim-button>
         </bim-toolbar-section>
       </bim-toolbar>
     `;
   });
+
+  const setActiveTool = (id: ToolId | null) => {
+    for (const button of element.querySelectorAll<
+      HTMLElement & { active: boolean }
+    >("bim-button[data-tool]")) {
+      button.active = button.dataset.tool === id;
+    }
+  };
+
+  const setToolsEnabled = (enabled: boolean) => {
+    for (const button of element.querySelectorAll<
+      HTMLElement & { disabled: boolean }
+    >("bim-button[data-needs-model]")) {
+      button.disabled = !enabled;
+    }
+  };
+  setToolsEnabled(false);
+
+  return { element, setActiveTool, setToolsEnabled };
 }

@@ -14,7 +14,11 @@ First load converts the model in your browser (progress shown); after
 that it reopens near-instantly from the local cache.
 
 **Features:** 3D navigation (orbit/pan/zoom), model tree with search,
-element properties on click, hide / isolate / show all, fit to view.
+element properties on click, hide / isolate / show all, fit to view,
+section planes, distance & area measurement (feet or metres, following the
+model), per-storey floor plans, search & filter by name / category / storey,
+and a quantities table (count, area, volume by type) with CSV export.
+Works fully offline once loaded — no external services.
 
 ## Commands
 
