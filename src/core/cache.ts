@@ -1,6 +1,14 @@
-import { createStore, get, set } from "idb-keyval";
+import { createStore, del, get, keys, set, delMany } from "idb-keyval";
 
 const store = createStore("bim-viewer", "fragments-cache");
+
+/**
+ * Cached fragments are only readable by the fragments library version that
+ * wrote them, so every key is prefixed with that version (injected at build
+ * time by vite.config.ts). Upgrading the library then misses the cache and
+ * re-converts instead of failing to open stale data.
+ */
+const FORMAT_PREFIX = `frags-${__FRAGMENTS_VERSION__}|`;
 
 export function cacheKey(file: {
   name: string;
@@ -13,12 +21,25 @@ export function cacheKey(file: {
 export async function getCachedFragments(
   key: string,
 ): Promise<ArrayBuffer | undefined> {
-  return get<ArrayBuffer>(key, store);
+  return get<ArrayBuffer>(FORMAT_PREFIX + key, store);
 }
 
 export async function putCachedFragments(
   key: string,
   buffer: ArrayBuffer,
 ): Promise<void> {
-  await set(key, buffer, store);
+  await set(FORMAT_PREFIX + key, buffer, store);
+}
+
+export async function deleteCachedFragments(key: string): Promise<void> {
+  await del(FORMAT_PREFIX + key, store);
+}
+
+/** Removes entries written by other fragments versions (unreadable now). */
+export async function pruneStaleCache(): Promise<number> {
+  const stale = (await keys(store)).filter(
+    (k) => typeof k !== "string" || !k.startsWith(FORMAT_PREFIX),
+  );
+  if (stale.length > 0) await delMany(stale, store);
+  return stale.length;
 }

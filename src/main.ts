@@ -1,5 +1,6 @@
 import "./style.css";
 import * as BUI from "@thatopen/ui";
+import * as OBC from "@thatopen/components";
 import { createViewer } from "./core/viewer";
 import { initLoading, loadModelFile } from "./core/loader";
 import { createLayout } from "./ui/layout";
@@ -11,9 +12,15 @@ import { enableDropzone } from "./features/dropzone";
 import { setupSelection } from "./features/selection";
 import { hideSelected, isolateSelected, showAll } from "./features/visibility";
 import { fitToView } from "./features/camera";
+import { registerIcons } from "./ui/icons";
+import { pruneStaleCache } from "./core/cache";
 
 async function main() {
   BUI.Manager.init();
+  registerIcons();
+  pruneStaleCache().catch((error: unknown) =>
+    console.warn("[bim-viewer] cache cleanup skipped:", error),
+  );
 
   const app = document.getElementById("app")!;
   const layout = createLayout(app);
@@ -31,6 +38,10 @@ async function main() {
         showProgress(`Converting ${file.name}…`, p),
       );
       showProgress("", null);
+      // Frame the building automatically when it's the first model opened.
+      if (viewer.components.get(OBC.FragmentsManager).list.size === 1) {
+        await fitToView(viewer);
+      }
       showStatus(
         result.fromCache
           ? `${file.name} loaded from cache.`

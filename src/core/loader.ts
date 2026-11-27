@@ -1,7 +1,15 @@
 import * as OBC from "@thatopen/components";
+// Bundled with the app (instead of OBC.FragmentsManager.getWorker(), which
+// downloads it from unpkg.com on every start — fails offline/behind firewalls).
+import fragmentsWorkerUrl from "@thatopen/fragments/worker?url";
 import type { Viewer } from "./viewer";
 import { isProbablyIfc } from "./validate";
-import { cacheKey, getCachedFragments, putCachedFragments } from "./cache";
+import {
+  cacheKey,
+  deleteCachedFragments,
+  getCachedFragments,
+  putCachedFragments,
+} from "./cache";
 
 const inFlight = new Set<string>();
 
@@ -9,9 +17,8 @@ const inFlight = new Set<string>();
 export async function initLoading(viewer: Viewer): Promise<void> {
   const { components, world } = viewer;
 
-  const workerUrl = await OBC.FragmentsManager.getWorker();
   const fragments = components.get(OBC.FragmentsManager);
-  fragments.init(workerUrl);
+  fragments.init(fragmentsWorkerUrl);
 
   world.camera.controls.addEventListener("update", () =>
     fragments.core.update(),
@@ -30,7 +37,11 @@ export async function initLoading(viewer: Viewer): Promise<void> {
   // (staged into public/wasm/ by scripts/copy-wasm.mjs).
   await ifcLoader.setup({
     autoSetWasm: false,
-    wasm: { path: "/wasm/", absolute: true },
+    wasm: {
+      // Resolved against the page so it also works under a sub-path deploy.
+      path: new URL(`${import.meta.env.BASE_URL}wasm/`, window.location.href).href,
+      absolute: true,
+    },
   });
 }
 
@@ -57,8 +68,15 @@ export async function loadModelFile(
       console.warn("[bim-viewer] fragments cache unavailable:", error);
     }
     if (cached) {
-      await fragments.core.load(cached, { modelId });
-      return { modelId, fromCache: true };
+      try {
+        await fragments.core.load(cached, { modelId });
+        return { modelId, fromCache: true };
+      } catch (error) {
+        // Corrupt or incompatible cache entry: drop it and convert afresh.
+        console.warn("[bim-viewer] cached model unreadable, re-converting:", error);
+        await deleteCachedFragments(key).catch(() => undefined);
+        if (fragments.list.has(modelId)) await fragments.core.disposeModel(modelId);
+      }
     }
 
     const buffer = new Uint8Array(await file.arrayBuffer());
