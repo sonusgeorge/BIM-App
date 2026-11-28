@@ -20,12 +20,25 @@ Runtime gotchas (verified in-browser, keep these):
   markup (`innerHTML` / `BUI.Component.create`), not `document.createElement`.
 - Measurement labels need `OBF.RendererWith2D`; the library appends its own
   metric suffix after `Measurement.valueFormatter`.
+- `BUI.Manager.init("", false)`: the default fade-in hides every button until
+  it animates, and IFC conversion blocks the main thread, so with `?model=`
+  the toolbar stayed blank for the whole conversion.
+- Floor plans: a plan camera's ortho width is NaN if the viewport had no size
+  when the plan was created (hidden/minimised window); `floorplans.ts`
+  rebuilds the frustum on open.
+- Revit IFC2x3 exports leave ObjectType empty and name elements
+  "Family:Type:<id>"; `itemTypeName` drops the id so Quantities groups by type.
+- three is pinned to exactly 0.185.0 because `@thatopen/ui-obc` 3.4.5 has an
+  exact peer pin on it.
 
 Revit integration: `revit/pyrevit/BIMViewer.extension` (pyRevit button "Open
 in Viewer": exports IFC, serves it on 127.0.0.1, opens the viewer with
 `?model=<url>`; see `revit/README.md`). Its Python must stay valid IronPython
 2.7 (no f-strings); `lib/bimviewer/server.py` is stdlib-only and testable with
 plain Python 3. `npm run build:revit` copies `dist/` into the extension.
+Revit's IFC exporter ignores `IFCExportOptions.ExportBaseQuantities`; the
+named option `AddOption("ExportBaseQuantities", "true")` is what works
+(verified in Revit 2027). Revit's `%TEMP%` is a per-session subfolder.
 The owner uses Revit 2024 and 2027 with pyRevit, and builds each tool in
 pyRevit first, then again in C#.
 
