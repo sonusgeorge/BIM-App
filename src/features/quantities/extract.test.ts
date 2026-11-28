@@ -66,4 +66,33 @@ describe("itemTypeName", () => {
     expect(itemTypeName({ Name: { value: "N" } })).toBe("N");
     expect(itemTypeName({})).toBe("(untyped)");
   });
+
+  it("drops the element id Revit appends to names (IFC2x3 exports)", () => {
+    const named = (value: string) => ({ Name: { value } });
+    expect(itemTypeName(named('Basic Wall:Core - Concrete 12":619404'))).toBe(
+      'Basic Wall:Core - Concrete 12"',
+    );
+    expect(itemTypeName(named("Assembled Stair:Stair:1240635 Stringer 4"))).toBe(
+      "Assembled Stair:Stair",
+    );
+    expect(itemTypeName(named("Assembled Stair:Stair:621690 Run 1:2"))).toBe(
+      "Assembled Stair:Stair",
+    );
+    expect(itemTypeName(named("1456605"))).toBe("(untyped)");
+  });
+
+  it("keeps numbers that belong to the type name", () => {
+    const named = (value: string) => ({ Name: { value } });
+    expect(itemTypeName(named("Window-Casement:1200 x 1500mm:345678"))).toBe(
+      "Window-Casement:1200 x 1500mm",
+    );
+    expect(itemTypeName(named("Concrete Beam:300:345678"))).toBe("Concrete Beam:300");
+    expect(itemTypeName(named("Wall:01"))).toBe("Wall:01");
+  });
+
+  it("keeps ObjectType as is", () => {
+    expect(
+      itemTypeName({ Name: { value: "A:B:123" }, ObjectType: { value: "Level:123" } }),
+    ).toBe("Level:123");
+  });
 });

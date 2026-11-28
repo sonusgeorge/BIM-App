@@ -17,6 +17,25 @@ export function setupFloorPlans(viewer: Viewer): FloorPlansApi {
   const views = components.get(OBC.Views);
   views.world = world;
 
+  // A plan's camera takes its width from the 3D view's size when the plan is
+  // created (on model load). If the view had no size then (window minimised,
+  // panel hidden), the width is NaN for good and the plan stays blank, so
+  // rebuild it from the current size when the plan opens.
+  const repairPlanFrustum = (camera: OBC.OrthoPerspectiveCamera) => {
+    const ortho = camera.threeOrtho;
+    const size = world.renderer?.getSize();
+    if (!size || size.x === 0 || size.y === 0) return;
+    const valid = (n: number) => Number.isFinite(n) && n !== 0;
+    if ([ortho.left, ortho.right, ortho.top, ortho.bottom].every(valid)) return;
+    const halfHeight = valid(ortho.top) ? Math.abs(ortho.top) : 50;
+    const halfWidth = (halfHeight * size.x) / size.y;
+    ortho.left = -halfWidth;
+    ortho.right = halfWidth;
+    ortho.top = halfHeight;
+    ortho.bottom = -halfHeight;
+    ortho.updateProjectionMatrix();
+  };
+
   let activeId: string | null = null;
   const onChanged = new Set<() => void>();
   const notify = () => {
@@ -40,6 +59,8 @@ export function setupFloorPlans(viewer: Viewer): FloorPlansApi {
     },
     open: (id: string) => {
       views.open(id);
+      const view = views.list.get(id);
+      if (view) repairPlanFrustum(view.camera);
       activeId = id;
       notify();
     },

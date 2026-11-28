@@ -66,11 +66,31 @@ export function extractItemQuantities(item: unknown): {
   return { area: pick(areas), volume: pick(volumes) };
 }
 
+/**
+ * Revit's IFC2x3 export leaves ObjectType empty and names elements
+ * "Family:Type:<element id>" (sub-parts: "…:<id> Stringer 4", "…:<id> Run 1:2").
+ * Without dropping the id every element would be its own "type".
+ */
+function withoutRevitElementId(name: string): string {
+  const parts = name.split(":");
+  if (parts.length < 3) return name; // not "Family:Type:<id>"
+  const isId = (part: string) => /^\d+$/.test(part);
+  const isSubPart = (part: string) => /^\d+ [A-Z][a-z]+ \d+$/.test(part); // "621690 Run 1"
+  let end = parts.length;
+  if (isId(parts[end - 1])) {
+    end -= 1;
+    if (end >= 3 && isSubPart(parts[end - 1])) end -= 1; // "…:621690 Run 1:2"
+  } else if (isSubPart(parts[end - 1])) {
+    end -= 1;
+  }
+  return parts.slice(0, end).join(":");
+}
+
 export function itemTypeName(item: unknown): string {
   if (!isRecord(item)) return "(untyped)";
-  return (
-    attributeString(item.ObjectType) ??
-    attributeString(item.Name) ??
-    "(untyped)"
-  );
+  const objectType = attributeString(item.ObjectType);
+  if (objectType) return objectType;
+  const name = attributeString(item.Name);
+  if (!name || /^\d+$/.test(name)) return "(untyped)";
+  return withoutRevitElementId(name) || "(untyped)";
 }

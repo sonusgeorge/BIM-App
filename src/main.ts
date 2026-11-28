@@ -25,7 +25,10 @@ import { setupFloorPlans } from "./features/floorplans";
 import { setupFinder } from "./features/finder";
 
 async function main() {
-  BUI.Manager.init();
+  // No fade-in animation: it hides every button until the animation runs,
+  // and a model opened via ?model= keeps the main thread busy converting,
+  // so the toolbar and panels stayed blank for the whole conversion.
+  BUI.Manager.init("", false);
   registerIcons();
   pruneStaleCache().catch((error: unknown) =>
     console.warn("[bim-viewer] cache cleanup skipped:", error),
@@ -114,7 +117,6 @@ async function main() {
   layout.setLeftPanel(createTreePanel(viewer, createFinderSection(finder, viewer)));
   const floorPlans = setupFloorPlans(viewer);
   layout.setFloorPlansPanel(createPlansPanel(floorPlans));
-
   enableDropzone(layout.viewport, (files) => {
     for (const file of files) void openFile(file);
   });
