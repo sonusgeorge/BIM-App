@@ -14,13 +14,21 @@ First load converts the model in your browser (progress shown); after
 that it reopens near-instantly from the local cache.
 
 **Features:** 3D navigation (orbit/pan/zoom), model tree with search,
-element properties on click, hide / isolate / show all, fit to view.
+element properties on click, hide / isolate / show all, fit to view,
+section planes, distance & area measurement (feet or metres, following the
+model), per-storey floor plans, search & filter by name / category / storey,
+and a quantities table (count, area, volume by type) with CSV export.
+Works fully offline once loaded — no external services.
+
+**From Revit:** a pyRevit button exports the model and opens it in the
+viewer in one click — see [`revit/README.md`](revit/README.md).
 
 ## Commands
 
 - `npm run dev` — run locally
 - `npm test` — run unit tests
 - `npm run build` — production build (static, deployable anywhere)
+- `npm run build:revit` — build and copy the viewer into the pyRevit extension
 
 ## Stack
 

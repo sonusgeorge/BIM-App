@@ -4,9 +4,30 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project state
 
-Phase 1 (core viewer) implemented. Design spec:
-`docs/superpowers/specs/2026-07-02-bim-viewer-design.md`. Plan:
-`docs/superpowers/plans/2026-07-02-phase1-core-viewer.md`.
+Phase 1 (core viewer) and Phase 2 (BIM data tools: sections, measurements,
+floor plans, search & filter, quantities + CSV) implemented. Design specs:
+`docs/superpowers/specs/2026-07-02-bim-viewer-design.md`,
+`docs/superpowers/specs/2026-07-03-phase2-bim-data-tools-design.md`. Plans:
+`docs/superpowers/plans/`.
+
+Runtime gotchas (verified in-browser, keep these):
+- No CDN at runtime: opentype.js is redirected to the npm copy in
+  `vite.config.ts`, the fragments worker is bundled (`?url` import), icons are
+  bundled (`npm run icons` regenerates `src/ui/icons.generated.ts`).
+- Query model data on `fragments.core.onModelLoaded`, never on
+  `fragments.list.onItemSet` (fires before the worker has the model).
+- `bim-*` elements set attributes in their constructors: create them from
+  markup (`innerHTML` / `BUI.Component.create`), not `document.createElement`.
+- Measurement labels need `OBF.RendererWith2D`; the library appends its own
+  metric suffix after `Measurement.valueFormatter`.
+
+Revit integration: `revit/pyrevit/BIMViewer.extension` (pyRevit button "Open
+in Viewer": exports IFC, serves it on 127.0.0.1, opens the viewer with
+`?model=<url>`; see `revit/README.md`). Its Python must stay valid IronPython
+2.7 (no f-strings); `lib/bimviewer/server.py` is stdlib-only and testable with
+plain Python 3. `npm run build:revit` copies `dist/` into the extension.
+The owner uses Revit 2024 and 2027 with pyRevit, and builds each tool in
+pyRevit first, then again in C#.
 
 ## Commands
 
@@ -16,6 +37,8 @@ Phase 1 (core viewer) implemented. Design spec:
 
 Test model: `models/school_str.ifc` (gitignored; re-download from
 https://thatopen.github.io/engine_components/resources/ifc/school_str.ifc if missing).
+Synthetic test models (metric/imperial, with Pset/Qto data) can be generated
+with IfcOpenShell — see `scripts/make-test-model.py`.
 
 ## What this project is
 

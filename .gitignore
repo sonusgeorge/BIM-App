@@ -1,6 +1,8 @@
 # Dependencies and build output
 node_modules/
 dist/
+# Built viewer copied into the pyRevit extension (npm run build:revit)
+revit/pyrevit/BIMViewer.extension/viewer/
 
 # Staged by scripts/copy-wasm.mjs from node_modules/web-ifc
 public/wasm/
@@ -24,3 +26,7 @@ models/
 Thumbs.db
 *.log
 .superpowers/
+
+# Python bytecode
+__pycache__/
+*.pyc

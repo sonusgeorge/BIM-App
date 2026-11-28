@@ -3,7 +3,10 @@ import * as BUI from "@thatopen/ui";
 import * as BUIC from "@thatopen/ui-obc";
 import type { Viewer } from "../../core/viewer";
 
-export function createTreePanel(viewer: Viewer): HTMLElement {
+export function createTreePanel(
+  viewer: Viewer,
+  finderSection?: HTMLElement,
+): HTMLElement {
   const { components } = viewer;
   const fragments = components.get(OBC.FragmentsManager);
 
@@ -27,6 +30,7 @@ export function createTreePanel(viewer: Viewer): HTMLElement {
   return BUI.Component.create<HTMLElement>(() => {
     return BUI.html`
       <bim-panel label="Model">
+        ${finderSection ?? ""}
         <bim-panel-section label="Spatial tree">
           <bim-text-input @input=${onSearch} placeholder="Search…"
             debounce="200"></bim-text-input>

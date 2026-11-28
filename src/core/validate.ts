@@ -8,3 +8,8 @@ export function isProbablyIfc(buffer: Uint8Array): boolean {
   );
   return head.includes(HEADER_TOKEN);
 }
+
+/** Revit project, family and template files (.rvt/.rfa/.rte/.rft). */
+export function isRevitFileName(fileName: string): boolean {
+  return /\.(rvt|rfa|rte|rft)$/i.test(fileName);
+}

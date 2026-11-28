@@ -1,0 +1,6 @@
+title: Open in Viewer
+tooltip: >-
+  Exports this model to IFC and opens it in the BIM Viewer in your web
+  browser. In a 3D view, only what is visible there is exported; otherwise
+  the whole model. Shift+Click to change the viewer address.
+author: BIM-App
