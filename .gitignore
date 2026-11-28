@@ -26,3 +26,7 @@ models/
 Thumbs.db
 *.log
 .superpowers/
+
+# Python bytecode
+__pycache__/
+*.pyc
