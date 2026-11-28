@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProbablyIfc } from "./validate";
+import { isProbablyIfc, isRevitFileName } from "./validate";
 
 const encode = (text: string) => new TextEncoder().encode(text);
 
@@ -23,5 +23,18 @@ describe("isProbablyIfc", () => {
 
   it("rejects an empty buffer", () => {
     expect(isProbablyIfc(new Uint8Array(0))).toBe(false);
+  });
+});
+
+describe("isRevitFileName", () => {
+  it("recognises Revit project, family and template files", () => {
+    for (const name of ["Office.rvt", "door.RFA", "template.rte", "fam.rft"]) {
+      expect(isRevitFileName(name)).toBe(true);
+    }
+  });
+
+  it("does not flag IFC or other files", () => {
+    expect(isRevitFileName("Office.ifc")).toBe(false);
+    expect(isRevitFileName("notes.rvt.txt")).toBe(false);
   });
 });

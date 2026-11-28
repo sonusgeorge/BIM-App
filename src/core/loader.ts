@@ -3,7 +3,7 @@ import * as OBC from "@thatopen/components";
 // downloads it from unpkg.com on every start — fails offline/behind firewalls).
 import fragmentsWorkerUrl from "@thatopen/fragments/worker?url";
 import type { Viewer } from "./viewer";
-import { isProbablyIfc } from "./validate";
+import { isProbablyIfc, isRevitFileName } from "./validate";
 import {
   cacheKey,
   deleteCachedFragments,
@@ -61,6 +61,12 @@ export async function loadModelFile(
   const { components } = viewer;
   const fragments = components.get(OBC.FragmentsManager);
   const modelId = file.name.replace(/\.[^.]+$/, "");
+
+  if (isRevitFileName(file.name)) {
+    throw new Error(
+      `"${file.name}" is a Revit file, which browsers can't read. In Revit, use BIM Viewer → Open in Viewer, or File → Export → IFC and open the .ifc here.`,
+    );
+  }
 
   if (inFlight.has(modelId) || fragments.list.has(modelId)) {
     throw new Error(`"${file.name}" is already loaded.`);

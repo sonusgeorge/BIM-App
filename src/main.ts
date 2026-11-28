@@ -4,6 +4,7 @@ import * as OBC from "@thatopen/components";
 import { createViewer } from "./core/viewer";
 import { initLoading, loadModelFile } from "./core/loader";
 import { pruneStaleCache } from "./core/cache";
+import { fetchModelFile, modelUrlFromSearch } from "./core/remote";
 import { createLayout } from "./ui/layout";
 import { createToolbar, type ToolbarHandlers } from "./ui/toolbar";
 import { createTreePanel } from "./ui/panels/tree";
@@ -117,6 +118,22 @@ async function main() {
   enableDropzone(layout.viewport, (files) => {
     for (const file of files) void openFile(file);
   });
+
+  // ?model=<url>: open a model handed over by a link, e.g. the Revit
+  // "Open in BIM Viewer" button, which serves the export from this computer.
+  const modelUrl = modelUrlFromSearch(window.location.search, window.location.href);
+  if (modelUrl) {
+    try {
+      showProgress("Downloading model…", 0);
+      const file = await fetchModelFile(modelUrl, (p) =>
+        showProgress("Downloading model…", p),
+      );
+      await openFile(file);
+    } catch (error) {
+      showProgress("", null);
+      showStatus(error instanceof Error ? error.message : String(error), "error");
+    }
+  }
 }
 
 main().catch((error: unknown) => {

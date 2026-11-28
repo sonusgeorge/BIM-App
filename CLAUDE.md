@@ -21,6 +21,14 @@ Runtime gotchas (verified in-browser, keep these):
 - Measurement labels need `OBF.RendererWith2D`; the library appends its own
   metric suffix after `Measurement.valueFormatter`.
 
+Revit integration: `revit/pyrevit/BIMViewer.extension` (pyRevit button "Open
+in Viewer": exports IFC, serves it on 127.0.0.1, opens the viewer with
+`?model=<url>`; see `revit/README.md`). Its Python must stay valid IronPython
+2.7 (no f-strings); `lib/bimviewer/server.py` is stdlib-only and testable with
+plain Python 3. `npm run build:revit` copies `dist/` into the extension.
+The owner uses Revit 2024 and 2027 with pyRevit, and builds each tool in
+pyRevit first, then again in C#.
+
 ## Commands
 
 - `npm run dev` — dev server
