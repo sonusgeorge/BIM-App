@@ -49,15 +49,21 @@ time and anything odd (pyRevit shows errors in its output window):
 5. Revit's undo list has no "BIM Viewer" entry and the model isn't marked
    as changed.
 
-## Not yet verified in Revit
+## Verified in Revit
 
-Written and tested outside Revit. The server and browser hand-off are tested
-end to end, but these parts need your machine:
+Checked in Revit 2027.3 (pyRevit 7.0) on the Snowdon Towers sample, by
+running the button's export code directly in Revit:
 
-- the IFC exporter option names `ExportInternalRevitPropertySets`,
-  `ExportIFCCommonPropertySets` and `VisibleElementsOfCurrentView`;
-- that the server keeps running after the click (`__persistentengine__`);
-- pyRevit's support for Revit 2027.
+- `ExportInternalRevitPropertySets`, `ExportIFCCommonPropertySets` and
+  `VisibleElementsOfCurrentView` work (a cutaway 3D view exported 12.6 MB
+  instead of 176 MB for the whole model).
+- Base quantities need the named option `ExportBaseQuantities`; the
+  `ExportBaseQuantities` property alone writes none.
+- The model is not marked as changed after the export.
+- Whole Snowdon model: about 3–4 minutes, 176 MB.
+
+Still to check by clicking the button: that the server keeps running after
+the click (`__persistentengine__`), and everything in Revit 2024.
 
 ## Files
 

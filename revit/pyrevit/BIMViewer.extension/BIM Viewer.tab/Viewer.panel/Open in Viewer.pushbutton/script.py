@@ -52,8 +52,11 @@ def export_options(doc):
     # IFC2x3 Coordination View 2.0: Revit's most mature IFC export, and what
     # the viewer's IFC reader handles best.
     options.FileVersion = DB.IFCVersion.IFC2x3CV2
-    # Area/volume quantity sets feed the viewer's Quantities tab.
+    # Area/volume quantity sets feed the viewer's Quantities tab. Revit's IFC
+    # exporter ignores the ExportBaseQuantities property (verified in Revit
+    # 2027: no IfcElementQuantity written); the named option is what it reads.
     options.ExportBaseQuantities = True
+    options.AddOption("ExportBaseQuantities", "true")
     options.WallAndColumnSplitting = False
     options.SpaceBoundaryLevel = 0
     # Revit parameters (as property sets) and the standard IFC property sets,
