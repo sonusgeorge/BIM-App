@@ -2,6 +2,7 @@ import type { ModelUnits } from "../../core/units";
 import type { QuantityGroup } from "./aggregate";
 
 function escapeField(value: string): string {
+  if (/^\s*[=+@-]/.test(value)) value = "'" + value;
   if (/[",\r\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
   return value;
 }
@@ -19,7 +20,7 @@ export function toCsv(groups: QuantityGroup[], units: ModelUnits): string {
     `Area (${units.areaSymbol})`,
     `Volume (${units.volumeSymbol})`,
   ];
-  const lines = [header.join(",")];
+  const lines = [header.map(escapeField).join(",")];
   for (const g of groups) {
     lines.push(
       [

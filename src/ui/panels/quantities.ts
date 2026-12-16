@@ -1,98 +1,190 @@
-import * as BUI from "@thatopen/ui";
-import * as OBC from "@thatopen/components";
-import type { Viewer } from "../../core/viewer";
-import { collectQuantities, downloadCsv, type QuantityReport } from "../../features/quantities";
+import type { Catalog, Part } from "../../features/catalog";
+import { categoryName } from "../../features/catalog";
+import { getModelUnits } from "../../core/units";
+import {
+  collectQuantities,
+  downloadCsv,
+  reportFor,
+  type QuantityReport,
+  type ReportGroup,
+} from "../../features/quantities";
 import { toCsv } from "../../features/quantities/csv";
-import { showStatus } from "../status";
+import { el, button, field } from "../icons";
+import { failure } from "../status";
 
-export function createQuantitiesPanel(viewer: Viewer): HTMLElement {
-  const panel = BUI.Component.create<HTMLElement>(() => {
-    return BUI.html`
-      <bim-panel label="Quantities">
-        <bim-panel-section label="By element type">
-          <div class="qty-actions">
-            <bim-button class="qty-refresh" label="Refresh" icon="mdi:refresh"></bim-button>
-            <bim-button class="qty-download" label="Download CSV" icon="mdi:download"></bim-button>
-          </div>
-          <div class="qty-table-host">Load a model to see quantities.</div>
-          <div class="qty-footnote"></div>
-        </bim-panel-section>
-      </bim-panel>
-    `;
+export function quantities(host: HTMLElement, select: (parts: Part[]) => void) {
+  const reports = new WeakMap<Catalog, QuantityReport>();
+  const { wrap, input } = field("Filter types or categories");
+  const bar = el("div", "inline");
+  const note = el("p", "muted");
+  let scoped: QuantityReport | undefined;
+  const audit = button(
+    "warning-circle",
+    "Select elements missing both quantities",
+    () => {
+      if (scoped) select(scoped.missingParts);
+    },
+    "Show missing in 3D",
+  );
+  audit.hidden = true;
+  const list = el("div", "takeoff");
+  let selection = new Set<number>();
+  const scope = el("label", "scope");
+  const only = el("input");
+  only.type = "checkbox";
+  only.onchange = () => render();
+  const scopeText = el("span");
+  scope.append(only, scopeText);
+  let data: Catalog | undefined, job: AbortController | undefined;
+  let visible: ReportGroup[] = [];
+  const exportBtn = button(
+    "download-simple",
+    "Download filtered CSV",
+    () => {
+      if (data && visible.length)
+        downloadCsv(
+          data.model.modelId + "-quantities.csv",
+          toCsv(visible, getModelUnits(data.model.modelId)),
+        );
+    },
+    "Download CSV",
+  );
+  exportBtn.className = "primary";
+  const refresh = button("arrows-clockwise", "Refresh quantities", () => {
+    if (data) reports.delete(data);
+    void compute();
   });
-
-  const host = panel.querySelector<HTMLDivElement>(".qty-table-host")!;
-  const footnote = panel.querySelector<HTMLDivElement>(".qty-footnote")!;
-  const refreshBtn = panel.querySelector<HTMLElement>(".qty-refresh")!;
-  const downloadBtn = panel.querySelector<HTMLElement>(".qty-download")!;
-
-  let report: QuantityReport | null = null;
-
-  const fmt = (value: number | null) =>
-    value === null ? "—" : value.toFixed(2);
-
-  const render = () => {
-    if (!report || report.groups.length === 0) {
-      host.textContent = "Load a model to see quantities.";
-      footnote.textContent = "";
+  bar.append(exportBtn, refresh);
+  host.append(wrap, scope, bar, note, audit, list);
+  const number = (n: number | null) =>
+    n === null ? "—" : n.toLocaleString(undefined, { maximumFractionDigits: 2 });
+  function render() {
+    visible = [];
+    audit.hidden = true;
+    list.replaceChildren();
+    exportBtn.disabled = true;
+    refresh.disabled = !data || !!job;
+    if (!data) {
+      note.textContent = "Open a model to see quantities.";
       return;
     }
-    const table = document.createElement("table");
-    table.className = "qty-table";
-    table.innerHTML =
-      `<thead><tr><th>Category</th><th>Type</th><th>Count</th>` +
-      `<th>Area (${report.units.areaSymbol})</th>` +
-      `<th>Volume (${report.units.volumeSymbol})</th></tr></thead>`;
-    const tbody = document.createElement("tbody");
-    for (const g of report.groups) {
-      const tr = document.createElement("tr");
-      for (const cell of [g.category, g.type, String(g.count), fmt(g.area), fmt(g.volume)]) {
-        const td = document.createElement("td");
-        td.textContent = cell;
-        tr.append(td);
+    const full = reports.get(data);
+    if (!full) return;
+    const report = (scoped = only.checked
+      ? reportFor(full.rows.filter((row) => selection.has(row.part.id)))
+      : full);
+    const units = getModelUnits(data.model.modelId);
+    const q = input.value.trim().toLowerCase();
+    visible = report.groups.filter((g) =>
+      (g.type + " " + g.category + " " + categoryName(g.category)).toLowerCase().includes(q),
+    );
+    exportBtn.disabled = !visible.length;
+    note.textContent =
+      data.model.modelId +
+      " · " +
+      visible.length +
+      " types · " +
+      visible.reduce((n, g) => n + g.count, 0).toLocaleString() +
+      " elements. Select a type to highlight it.";
+    audit.hidden = !report.missing;
+    if (report.missing)
+      note.textContent += " " + report.missing + " elements in this scope have no area or volume.";
+    const head = el("div", "metric");
+    head.append(
+      el("span", "", "Count"),
+      el("span", "", "Area (" + units.areaSymbol + ")"),
+      el("span", "", "Vol. (" + units.volumeSymbol + ")"),
+    );
+    list.append(head);
+    let start = 0;
+    const page = () => {
+      for (const g of visible.slice(start, start + 75)) {
+        const b = el("button", "quantity");
+        b.title = "Highlight " + g.type;
+        b.onclick = () => select(g.parts);
+        b.append(el("small", "", categoryName(g.category)), el("strong", "", g.type));
+        const metrics = el("div", "metric");
+        metrics.append(
+          el("b", "", String(g.count)),
+          el("span", "", number(g.area)),
+          el("span", "", number(g.volume)),
+        );
+        b.append(metrics);
+        if ((g.areas > 0 && g.areas < g.count) || (g.volumes > 0 && g.volumes < g.count)) {
+          b.append(
+            el(
+              "small",
+              "partial",
+              "Partial totals · " + g.areas + " areas, " + g.volumes + " volumes",
+            ),
+          );
+        }
+        list.append(b);
       }
-      tbody.append(tr);
-    }
-    table.append(tbody);
-    host.replaceChildren(table);
-    footnote.textContent =
-      report.missing > 0
-        ? `${report.missing} element(s) had no quantity data (shown as —).`
-        : "";
-  };
-
-  const refresh = async () => {
-    host.textContent = "Computing…";
-    report = await collectQuantities(viewer);
-    render();
-  };
-
-  refreshBtn.addEventListener("click", () => {
-    refresh().catch((e) => {
-      host.textContent = "Load a model to see quantities.";
-      showStatus(e instanceof Error ? e.message : String(e), "error");
-    });
-  });
-  downloadBtn.addEventListener("click", () => {
-    if (!report || report.groups.length === 0) {
-      showStatus("Nothing to export yet — load a model first.", "info");
+      start += 75;
+      if (start < visible.length) {
+        const more = button(
+          "plus",
+          "Show more",
+          () => {
+            more.remove();
+            page();
+          },
+          "Show more",
+        );
+        list.append(more);
+      }
+    };
+    page();
+  }
+  async function compute() {
+    if (job || host.hidden) return;
+    if (!data || reports.has(data)) {
+      render();
       return;
     }
-    downloadCsv(`${report.modelName}-quantities.csv`, toCsv(report.groups, report.units));
-  });
-
-  const fragments = viewer.components.get(OBC.FragmentsManager);
-  // onModelLoaded: model data isn't queryable yet when list.onItemSet fires.
-  fragments.core.onModelLoaded.add(() => {
-    refresh().catch((error: unknown) => {
-      host.textContent = "Couldn't compute quantities — try Refresh.";
-      console.error("[bim-viewer] quantities failed:", error);
-    });
-  });
-  fragments.list.onItemDeleted.add(() => {
-    report = null;
+    const current = data;
+    const controller = (job = new AbortController());
     render();
-  });
-
-  return panel;
+    note.textContent = "Reading quantities…";
+    try {
+      const report = await collectQuantities(current, controller.signal, (p) => {
+        note.textContent = "Reading quantities… " + Math.round(p * 100) + "%";
+      });
+      if (!controller.signal.aborted) reports.set(current, report);
+    } catch (error) {
+      if (!controller.signal.aborted) {
+        note.textContent = "Could not read quantities. Try Refresh.";
+        failure(error);
+      }
+    } finally {
+      if (job === controller) {
+        job = undefined;
+        render();
+      }
+    }
+  }
+  input.oninput = render;
+  host.addEventListener("reveal", () => void compute());
+  return {
+    selection(ids: Set<number>) {
+      selection = ids;
+      only.disabled = !ids.size;
+      if (!ids.size) only.checked = false;
+      scopeText.textContent = ids.size
+        ? "Selection only (" + ids.size.toLocaleString() + ")"
+        : "Select elements to filter by selection";
+      if (!host.hidden && !job && data && reports.has(data)) render();
+    },
+    set(next?: Catalog) {
+      job?.abort();
+      job = undefined;
+      data = next;
+      only.checked = false;
+      input.value = "";
+      note.textContent = "";
+      render();
+      void compute();
+    },
+  };
 }

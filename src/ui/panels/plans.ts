@@ -1,54 +1,75 @@
-import * as BUI from "@thatopen/ui";
+import * as THREE from "three";
+import type { Viewer } from "../../core/viewer";
 import type { FloorPlansApi } from "../../features/floorplans";
+import { button, el } from "../icons";
+import { run } from "../status";
 
-type ButtonEl = HTMLElement & { label: string; icon: string; active: boolean };
-
-/** bim-button sets attributes in its constructor, so create it from markup. */
-function makeButton(): ButtonEl {
-  const host = document.createElement("div");
-  host.innerHTML = "<bim-button></bim-button>";
-  return host.firstElementChild as ButtonEl;
-}
-
-export function createPlansPanel(api: FloorPlansApi): HTMLElement {
-  const panel = BUI.Component.create<HTMLElement>(() => {
-    return BUI.html`
-      <bim-panel label="Floor plans">
-        <bim-panel-section label="Storeys">
-          <div class="plans-list"></div>
-        </bim-panel-section>
-      </bim-panel>
-    `;
-  });
-
-  const listEl = panel.querySelector<HTMLDivElement>(".plans-list")!;
-
-  const render = () => {
-    listEl.replaceChildren();
-    const ids = [...api.views.list.keys()];
-    if (ids.length === 0) {
-      const empty = document.createElement("div");
-      empty.textContent = "No floor plans available.";
-      listEl.append(empty);
-      return;
+export function setupViews(
+  plans: HTMLElement,
+  saved: HTMLElement,
+  api: FloorPlansApi,
+  viewer: Viewer,
+) {
+  function render() {
+    plans.replaceChildren(el("div", "sub", "Floor plans"));
+    if (!api.views.list.size) plans.append(el("p", "muted", "No storey plans available."));
+    for (const id of api.views.list.keys()) {
+      const b = button("blueprint", id, () => api.open(id), id);
+      b.setAttribute("aria-pressed", String(api.activeId === id));
+      plans.append(b);
     }
-    for (const id of ids) {
-      const button = makeButton();
-      button.label = id;
-      button.active = api.activeId === id;
-      button.addEventListener("click", () => api.open(id));
-      listEl.append(button);
-    }
-    if (api.activeId !== null) {
-      const exit = makeButton();
-      exit.label = "Exit plan";
-      exit.icon = "mdi:exit-to-app";
-      exit.addEventListener("click", () => api.exit());
-      listEl.append(exit);
-    }
-  };
-
+    if (api.activeId)
+      plans.append(button("arrow-left", "Exit plan", () => api.exit(), "Back to 3D"));
+    add.disabled = !!api.activeId;
+  }
+  const list = el("div");
+  let count = 0;
+  const add = button(
+    "bookmark-simple",
+    "Save current view",
+    () => {
+      const { controls, projection } = viewer.world.camera;
+      const pos = controls.getPosition(new THREE.Vector3());
+      const target = controls.getTarget(new THREE.Vector3());
+      const mode = projection.current;
+      const zoom = viewer.world.camera.three.zoom;
+      const row = el("div", "saved");
+      const name = "View " + ++count;
+      const open = button(
+        "cube",
+        name,
+        () =>
+          run(
+            (async () => {
+              api.exit();
+              await projection.set(mode);
+              if (mode === "Orthographic") await controls.zoomTo(zoom, false);
+              await controls.setLookAt(pos.x, pos.y, pos.z, target.x, target.y, target.z, true);
+            })(),
+          ),
+        name,
+      );
+      row.append(
+        open,
+        button("trash", "Delete " + name, () => row.remove()),
+      );
+      list.append(row);
+    },
+    "Save current view",
+  );
+  saved.append(
+    add,
+    list,
+    el(
+      "p",
+      "muted",
+      "Save 3D camera positions for this session. Visibility and section cuts stay as they are.",
+    ),
+  );
   api.onChanged.add(render);
   render();
-  return panel;
+  return () => {
+    list.replaceChildren();
+    count = 0;
+  };
 }

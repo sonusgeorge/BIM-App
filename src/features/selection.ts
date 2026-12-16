@@ -12,7 +12,7 @@ export function setupSelection(viewer: Viewer): void {
   highlighter.setup({
     world,
     selectMaterialDefinition: {
-      color: new THREE.Color("#bcf124"),
+      color: new THREE.Color("#2875ff"),
       opacity: 1,
       transparent: false,
       renderedFaces: 0,

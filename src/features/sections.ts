@@ -1,3 +1,4 @@
+import * as THREE from "three";
 import * as OBC from "@thatopen/components";
 import * as OBF from "@thatopen/components-front";
 import type { Viewer } from "../core/viewer";
@@ -7,26 +8,36 @@ export interface SectionsApi extends Tool {
   clearAll(): void;
 }
 
-export function setupSections(
-  viewer: Viewer,
-  viewport: HTMLElement,
-): SectionsApi {
+export function setupSections(viewer: Viewer, viewport: HTMLElement): SectionsApi {
   const { components, world } = viewer;
 
   const clipper = components.get(OBC.Clipper);
   clipper.enabled = false;
 
-  // Outline edges on the cut faces (technical-drawing look).
+  // Fill open faces at the cut so thin walls read clearly in plan.
   const styler = components.get(OBF.ClipStyler);
   styler.world = world;
+  styler.styles.set("cut", {
+    fillsMaterial: new THREE.MeshBasicMaterial({ color: 0x19283c, side: THREE.DoubleSide }),
+  });
   clipper.list.onItemSet.add(({ key }) => {
-    styler.createFromClipping(key, { world });
+    const edges = styler.createFromClipping(key, {
+      world,
+      id: key,
+      items: { all: { style: "cut" } },
+    });
+    void edges.update();
   });
 
   viewport.addEventListener("dblclick", () => {
     if (clipper.enabled) void clipper.create(world);
   });
   window.addEventListener("keydown", (event) => {
+    if (
+      (event.target as Element).closest("input,textarea,select") ||
+      document.querySelector("dialog")
+    )
+      return;
     if (clipper.enabled && event.key === "Delete") void clipper.delete(world);
   });
 

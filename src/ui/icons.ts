@@ -1,19 +1,41 @@
-import { ICON_COLLECTIONS } from "./icons.generated";
+import { paths, size } from "./icons.generated";
 
-interface IconifyElement {
-  addCollection(data: unknown): boolean;
+export function icon(name: string) {
+  return (
+    '<svg aria-hidden="true" viewBox="0 0 ' +
+    size +
+    " " +
+    size +
+    '" fill="currentColor">' +
+    paths[name] +
+    "</svg>"
+  );
 }
 
-/**
- * Registers the app's icons locally. @thatopen/ui renders icons with the
- * <iconify-icon> element, which otherwise downloads each one from
- * api.iconify.design (so icons vanish offline or behind a firewall).
- * Must run after @thatopen/ui has been imported (it defines the element).
- */
-export function registerIcons(): void {
-  const element = customElements.get("iconify-icon") as
-    | (CustomElementConstructor & IconifyElement)
-    | undefined;
-  if (!element) return;
-  for (const collection of ICON_COLLECTIONS) element.addCollection(collection);
+export function button(glyph: string, title: string, action: () => void, label = "") {
+  const b = document.createElement("button");
+  b.type = "button";
+  b.title = title;
+  b.setAttribute("aria-label", title);
+  b.innerHTML = icon(glyph);
+  if (label) b.append(document.createTextNode(label));
+  b.onclick = action;
+  return b;
+}
+export function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls = "", text = "") {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+}
+
+export function field(placeholder: string) {
+  const wrap = el("label", "search");
+  wrap.innerHTML = icon("magnifying-glass");
+  const input = el("input");
+  input.type = "search";
+  input.placeholder = placeholder;
+  input.setAttribute("aria-label", placeholder);
+  wrap.append(input);
+  return { wrap, input };
 }

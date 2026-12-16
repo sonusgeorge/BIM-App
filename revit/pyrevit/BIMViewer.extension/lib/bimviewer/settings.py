@@ -8,7 +8,7 @@ one later on.
 """
 from pyrevit import script
 
-DEV_SERVER_URL = "http://localhost:5173/"
+DEV_SERVER_URL = "http://127.0.0.1:5173/"
 _OPTION = "viewer_url"
 
 

@@ -49,9 +49,3 @@ export class ToolCoordinator {
     for (const listener of this.onChanged) listener(this._active);
   }
 }
-
-export function wireEscKey(coordinator: ToolCoordinator): void {
-  window.addEventListener("keydown", (event) => {
-    if (event.key === "Escape") coordinator.deactivateAll();
-  });
-}

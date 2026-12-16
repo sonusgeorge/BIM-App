@@ -1,137 +1,91 @@
 import * as OBC from "@thatopen/components";
-// Bundled with the app (instead of OBC.FragmentsManager.getWorker(), which
-// downloads it from unpkg.com on every start — fails offline/behind firewalls).
 import fragmentsWorkerUrl from "@thatopen/fragments/worker?url";
 import type { Viewer } from "./viewer";
 import { isProbablyIfc, isRevitFileName } from "./validate";
-import {
-  cacheKey,
-  deleteCachedFragments,
-  getCachedFragments,
-  getCachedUnitSystem,
-  putCachedFragments,
-  putCachedUnitSystem,
-} from "./cache";
-import {
-  detectUnitsFromIfc,
-  IMPERIAL_UNITS,
-  METRIC_UNITS,
-  setModelUnits,
-} from "./units";
+import { cacheKey, deleteCachedFragments, getCachedFragments, putCachedFragments } from "./cache";
+import { detectUnitsFromIfc, setModelUnits } from "./units";
 
-const inFlight = new Set<string>();
+const base = new URL(import.meta.env.BASE_URL + "wasm/", window.location.href);
 
-/** Must be called exactly once to initialize loading infrastructure and event listeners. */
-export async function initLoading(viewer: Viewer): Promise<void> {
-  const { components, world } = viewer;
-
+export function initLoading({ components, world }: Viewer) {
   const fragments = components.get(OBC.FragmentsManager);
   fragments.init(fragmentsWorkerUrl);
-
-  world.camera.controls.addEventListener("update", () =>
-    fragments.core.update(),
-  );
-
+  fragments.core.settings.autoCoordinate = false;
+  world.camera.controls.addEventListener("update", () => fragments.core.update());
   fragments.list.onItemSet.add(({ value: model }) => {
     model.useCamera(world.camera.three);
     world.scene.three.add(model.object);
     fragments.core.update(true);
   });
+  return fragments;
+}
 
-  const ifcLoader = components.get(OBC.IfcLoader);
-  // autoSetWasm resolves the WASM version from a stale release constant in
-  // @thatopen/components, fetching a binary that mismatches the bundled
-  // web-ifc glue code. Serve the matching binary ourselves instead
-  // (staged into public/wasm/ by scripts/copy-wasm.mjs).
-  await ifcLoader.setup({
-    autoSetWasm: false,
-    wasm: {
-      // Resolved against the page so it also works under a sub-path deploy.
-      path: new URL(`${import.meta.env.BASE_URL}wasm/`, window.location.href).href,
-      absolute: true,
-    },
+function convert(bytes: Uint8Array, signal: AbortSignal, progress: (p: number) => void) {
+  const worker = new Worker(new URL("./convert.worker.ts", import.meta.url), { type: "module" });
+  let abort: () => void;
+  return new Promise<Uint8Array>((resolve, reject) => {
+    abort = () => reject(signal.reason);
+    signal.addEventListener("abort", abort, { once: true });
+    worker.onmessage = ({ data }) => {
+      if (data.error) reject(new Error(data.error));
+      else if (data.result) resolve(data.result);
+      else progress(data.progress);
+    };
+    worker.onerror = (e) => reject(new Error(e.message || "The IFC converter could not start."));
+    worker.postMessage({ bytes, path: base.href }, [bytes.buffer]);
+  }).finally(() => {
+    signal.removeEventListener("abort", abort);
+    worker.terminate();
   });
 }
 
+export const sampleId = "Terrace House";
+export async function loadSample(fragments: OBC.FragmentsManager) {
+  const response = await fetch(new URL("terrace.frag", base));
+  if (!response.ok) throw new Error("Sample unavailable. Open a local IFC to begin.");
+  return fragments.core.load(await response.arrayBuffer(), { modelId: sampleId });
+}
+
 export async function loadModelFile(
-  viewer: Viewer,
+  fragments: OBC.FragmentsManager,
   file: File,
-  onProgress?: (progress: number) => void,
-): Promise<{ modelId: string; fromCache: boolean }> {
-  const { components } = viewer;
-  const fragments = components.get(OBC.FragmentsManager);
-  const modelId = file.name.replace(/\.[^.]+$/, "");
-
-  if (isRevitFileName(file.name)) {
-    throw new Error(
-      `"${file.name}" is a Revit file, which browsers can't read. In Revit, use BIM Viewer → Open in Viewer, or File → Export → IFC and open the .ifc here.`,
-    );
-  }
-
-  if (inFlight.has(modelId) || fragments.list.has(modelId)) {
-    throw new Error(`"${file.name}" is already loaded.`);
-  }
-
-  inFlight.add(modelId);
-  try {
-    const key = cacheKey(file);
-    let cached: ArrayBuffer | undefined;
+  signal: AbortSignal,
+  progress: (fraction: number) => void,
+) {
+  const id = file.name.replace(/\.[^.]+$/, "") || "Model";
+  const modelId = Object.hasOwn(Object.prototype, id) ? "IFC " + id : id;
+  if (isRevitFileName(file.name))
+    throw new Error("In Revit, choose BIM Viewer → Open in Viewer or export an IFC first.");
+  if (fragments.list.has(modelId)) throw new Error(file.name + " is already open. Close it first.");
+  const head = new Uint8Array(await file.slice(0, 500_000).arrayBuffer());
+  if (!isProbablyIfc(head)) throw new Error(file.name + " is not a readable IFC export.");
+  // Read actual area and volume declarations even on a cache hit. An imperial
+  // length alone doesn't guarantee the quantities are in square/cubic feet.
+  setModelUnits(modelId, detectUnitsFromIfc(new TextDecoder().decode(head)));
+  const key = cacheKey(file);
+  const cached = await getCachedFragments(key).catch(() => undefined);
+  signal.throwIfAborted();
+  if (cached) {
     try {
-      cached = await getCachedFragments(key);
-    } catch (error) {
-      console.warn("[bim-viewer] fragments cache unavailable:", error);
+      return { model: await fragments.core.load(cached, { modelId }), cached: true };
+    } catch {
+      await deleteCachedFragments(key).catch(() => {});
+      if (fragments.list.has(modelId)) await fragments.core.disposeModel(modelId);
     }
-    if (cached) {
-      const cachedSystem = await getCachedUnitSystem(key).catch(() => undefined);
-      setModelUnits(
-        modelId,
-        cachedSystem === "imperial" ? IMPERIAL_UNITS : METRIC_UNITS,
-      );
-      try {
-        await fragments.core.load(cached, { modelId });
-        return { modelId, fromCache: true };
-      } catch (error) {
-        // Corrupt or incompatible cache entry: drop it and convert afresh.
-        console.warn("[bim-viewer] cached model unreadable, re-converting:", error);
-        await deleteCachedFragments(key).catch(() => undefined);
-        if (fragments.list.has(modelId)) await fragments.core.disposeModel(modelId);
-      }
-    }
-
-    const buffer = new Uint8Array(await file.arrayBuffer());
-    if (!isProbablyIfc(buffer)) {
-      throw new Error(
-        `"${file.name}" couldn't be read as an IFC file. Export it from Revit via File → Export → IFC and try again.`,
-      );
-    }
-
-    // Units are declared near the top of the file (IFCUNITASSIGNMENT).
-    const headerText = new TextDecoder().decode(
-      buffer.subarray(0, Math.min(buffer.length, 500_000)),
-    );
-    const units = detectUnitsFromIfc(headerText);
-    setModelUnits(modelId, units);
-    putCachedUnitSystem(key, units.system).catch((error) =>
-      console.warn("[bim-viewer] units cache unavailable:", error),
-    );
-
-    const ifcLoader = components.get(OBC.IfcLoader);
-    await ifcLoader.load(buffer, false, modelId, {
-      processData: { progressCallback: onProgress },
-    });
-
-    const model = fragments.list.get(modelId);
-    if (model) {
-      try {
-        const fragBuffer = await model.getBuffer(false);
-        await putCachedFragments(key, fragBuffer);
-      } catch (error) {
-        console.warn("[bim-viewer] fragments cache unavailable:", error);
-      }
-    }
-
-    return { modelId, fromCache: false };
-  } finally {
-    inFlight.delete(modelId);
   }
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  signal.throwIfAborted();
+  const result = await convert(bytes, signal, progress);
+  signal.throwIfAborted();
+  // Cache the importer's output before transferring ownership to Fragments.
+  const buffer =
+    result.byteOffset === 0 && result.byteLength === result.buffer.byteLength
+      ? (result.buffer as ArrayBuffer)
+      : result.slice().buffer;
+  if (navigator.storage && buffer.byteLength) {
+    await putCachedFragments(key, buffer).catch((e) => console.warn("Model cache unavailable", e));
+  }
+  signal.throwIfAborted();
+  const model = await fragments.core.load(result, { modelId });
+  return { model, cached: false };
 }
