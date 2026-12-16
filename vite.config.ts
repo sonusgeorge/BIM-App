@@ -28,10 +28,34 @@ export default defineConfig({
   // Relative base so the build works from any sub-path (e.g. GitHub Pages
   // serves project sites at /<repo>/).
   base: "./",
+  // Never copy public/models (local project exports) into web or Revit builds.
+  publicDir: false,
+  worker: { format: "es" },
   define: {
     __FRAGMENTS_VERSION__: JSON.stringify(fragmentsVersion),
   },
-  plugins: [localOpentype()],
+  plugins: [
+    localOpentype(),
+    {
+      name: "viewer-assets",
+      buildStart() {
+        for (const name of ["web-ifc.wasm", "web-ifc-mt.wasm", "terrace.frag"]) {
+          const fileName = "wasm/" + name;
+          this.emitFile({ type: "asset", fileName, source: readFileSync("public/" + fileName) });
+        }
+      },
+      apply: "build",
+    },
+    {
+      name: "local-viewer-assets",
+      configureServer(server) {
+        server.middlewares.use((req, _res, next) => {
+          if (req.url?.startsWith("/wasm/")) req.url = "/public" + req.url;
+          next();
+        });
+      },
+    },
+  ],
   optimizeDeps: {
     // Dev-server pre-bundling has its own resolver; apply the same redirect.
     rolldownOptions: {
@@ -48,7 +72,7 @@ export default defineConfig({
   },
   server: {
     port: 5173,
-    host: true,
+    host: "127.0.0.1",
   },
   test: {
     passWithNoTests: true,

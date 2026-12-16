@@ -46,7 +46,10 @@ function collect(
   if (value !== null) {
     out.push({ name: attributeString(record.Name) ?? "", value });
   }
-  for (const child of Object.values(record)) collect(child, key, out, seen);
+  for (const [relation, child] of Object.entries(record)) {
+    if (relation === "DefinesOccurrence" || relation === "PropertyDefinitionOf") continue;
+    collect(child, key, out, seen);
+  }
 }
 
 function pick(found: Found[]): number | null {

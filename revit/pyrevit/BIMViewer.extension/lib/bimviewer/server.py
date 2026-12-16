@@ -15,6 +15,7 @@ itself after a period with no requests.
 """
 import os
 import socket
+import uuid
 import threading
 import time
 from email.utils import formatdate
@@ -42,7 +43,7 @@ MIME_TYPES = {
     ".svg": "image/svg+xml",
     ".png": "image/png",
     ".ico": "image/x-icon",
-    ".ifc": "application/octet-stream",
+    ".frag": "application/octet-stream",
 }
 
 
@@ -66,7 +67,7 @@ def _make_handler(state):
         def _resolve(self):
             path = unquote(urlparse(self.path).path)
             if path.startswith(MODEL_ROUTE):
-                if path[len(MODEL_ROUTE):] == state["model_name"]:
+                if path == state["model_route"]:
                     return state["model_path"], ".ifc", True
                 return None, None, False
             if not state["viewer_dir"]:
@@ -77,7 +78,10 @@ def _make_handler(state):
             full = os.path.realpath(os.path.join(root, path.lstrip("/")))
             if not full.startswith(root + os.sep) or not os.path.isfile(full):
                 return None, None, False
-            return full, os.path.splitext(full)[1].lower(), False
+            ext = os.path.splitext(full)[1].lower()
+            if ext not in MIME_TYPES:
+                return None, None, False
+            return full, ext, False
 
         def _send(self, with_body):
             state["last_request"] = time.time()
@@ -137,12 +141,13 @@ class ModelServer(object):
     def __init__(self, model_path, viewer_dir=None, idle_seconds=1800, port=0):
         self.model_path = os.path.abspath(model_path)
         self.model_name = os.path.basename(self.model_path)
+        self.model_route = MODEL_ROUTE + uuid.uuid4().hex + "/" + self.model_name
         self.viewer_dir = viewer_dir if viewer_dir and os.path.isfile(
             os.path.join(viewer_dir, "index.html")) else None
         self.idle_seconds = idle_seconds
         self._state = {
             "model_path": self.model_path,
-            "model_name": self.model_name,
+            "model_route": self.model_route,
             "viewer_dir": self.viewer_dir,
             "last_request": time.time(),
         }
@@ -156,7 +161,7 @@ class ModelServer(object):
 
     @property
     def model_url(self):
-        return self.base_url + MODEL_ROUTE.lstrip("/") + quote(self.model_name)
+        return self.base_url + quote(self.model_route.lstrip("/"))
 
     @property
     def serves_viewer(self):
@@ -166,7 +171,7 @@ class ModelServer(object):
         """The address to open in the browser."""
         if self.serves_viewer and not external_viewer_url:
             return self.base_url + "?model=" + quote(
-                MODEL_ROUTE.lstrip("/") + quote(self.model_name), safe="")
+                quote(self.model_route.lstrip("/")), safe="")
         viewer = external_viewer_url or "http://localhost:5173/"
         separator = "&" if "?" in viewer else "?"
         return viewer + separator + "model=" + quote(self.model_url, safe="")

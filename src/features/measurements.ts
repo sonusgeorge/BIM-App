@@ -1,8 +1,7 @@
-import * as OBC from "@thatopen/components";
 import * as OBF from "@thatopen/components-front";
 import type { Viewer } from "../core/viewer";
 import type { Tool } from "./tools";
-import { getModelUnits, measurementLabel } from "../core/units";
+import { type ModelUnits, measurementLabel } from "../core/units";
 
 export interface MeasurementsApi {
   length: Tool;
@@ -10,14 +9,7 @@ export interface MeasurementsApi {
   clearAll(): void;
 }
 
-/** Units of the first loaded model (mixed-unit multi-model is out of scope). */
-function activeUnits(viewer: Viewer) {
-  const fragments = viewer.components.get(OBC.FragmentsManager);
-  const first = fragments.list.keys().next();
-  return getModelUnits(first.done ? "" : first.value);
-}
-
-export function setupMeasurements(viewer: Viewer): MeasurementsApi {
+export function setupMeasurements(viewer: Viewer, activeUnits: () => ModelUnits): MeasurementsApi {
   const { components, world } = viewer;
 
   const length = components.get(OBF.LengthMeasurement);
@@ -36,7 +28,7 @@ export function setupMeasurements(viewer: Viewer): MeasurementsApi {
   // measurement tool is active at a time, so swapping it on activate is safe.
   const useFormat = (kind: "length" | "area") => {
     OBF.Measurement.valueFormatter = (value: number) =>
-      measurementLabel(value, kind, activeUnits(viewer));
+      measurementLabel(value, kind, activeUnits());
   };
 
   // The library only tracks the pointer; placing points is up to the app.
@@ -49,6 +41,11 @@ export function setupMeasurements(viewer: Viewer): MeasurementsApi {
     if (area.enabled) area.create();
   });
   window.addEventListener("keydown", (event) => {
+    if (
+      (event.target as Element).closest("input,textarea,select,button") ||
+      document.querySelector("dialog")
+    )
+      return;
     if (event.key === "Enter" && area.enabled) area.endCreation();
     if (event.key === "Delete" || event.key === "Backspace") {
       if (length.enabled) length.delete();

@@ -11,7 +11,7 @@ so you never have to export and drag files by hand.
   rolled back), and nothing leaves your computer: the IFC is handed to the
   browser by a small server that only this PC can reach (127.0.0.1). It
   stops by itself after 30 minutes without use.
-- Exports go to `%TEMP%\BIMViewer\` and are deleted after a day.
+- Exports go to `%TEMP%\BIMViewer\`. The next export cleans up folders older than a day.
 - Export settings: IFC2x3 Coordination View 2.0, base quantities on (for the
   Quantities tab), Revit and IFC common property sets on (for the
   Properties panel).
@@ -31,7 +31,7 @@ IronPython engine; nothing to compile).
 3. A **BIM Viewer** tab appears with the **Open in Viewer** button.
 
 Without step 1's build, the button opens the development viewer at
-`http://localhost:5173/` instead, so `npm run dev` must be running.
+`http://127.0.0.1:5173/` instead, so `npm run dev` must be running.
 **Shift+Click** the button to set another viewer address (for example a
 hosted copy later on); leave it empty for automatic.
 
@@ -77,6 +77,11 @@ pyrevit/BIMViewer.extension/
     settings.py    the saved viewer address
   viewer/          the built viewer (made by npm run build:revit; not in git)
 ```
+
+Each handoff uses a fresh random model URL. Only the active export is available
+under that route. The packaged viewer contains the generated Terrace House
+sample and excludes local IFC exports. Use only trusted viewers in Shift+Click
+settings, as the configured viewer receives the model URL.
 
 The viewer side is the `?model=<link>` parameter (`src/core/remote.ts`),
 which a future C# version of this add-in can use the same way.

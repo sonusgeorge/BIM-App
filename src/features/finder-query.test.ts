@@ -1,45 +1,66 @@
 import { describe, expect, it } from "vitest";
-import { buildFinderQueries, escapeRegExp } from "./finder-query";
-
-describe("escapeRegExp", () => {
-  it("escapes regex metacharacters", () => {
-    expect(escapeRegExp("W1 (200x90)")).toBe("W1 \\(200x90\\)");
+import { matchesPart } from "./finder-query";
+import { levelIndex } from "./catalog";
+const door = {
+  id: 82,
+  name: "D1 (90+30)",
+  category: "IFCDOOR",
+  level: "Level 2",
+  type: "Fire door",
+};
+describe("element filters", () => {
+  it("treats regex syntax as literal text", () =>
+    expect(matchesPart(door, "(90+30)", "", "")).toBe(true));
+  it("accepts a blank search", () => expect(matchesPart(door, "   ", "", "")).toBe(true));
+  it("requires exact categories", () =>
+    expect(matchesPart(door, "", "IFCDOORSTYLE", "")).toBe(false));
+  it("matches type and name without case sensitivity", () => {
+    expect(matchesPart(door, "  FIRE ", "", "")).toBe(true);
+    expect(matchesPart(door, "d1", "", "")).toBe(true);
+  });
+  it("uses an exact storey", () => expect(matchesPart(door, "", "", "Level 20")).toBe(false));
+  it("combines text, storey and category", () => {
+    expect(matchesPart(door, "fire", "IFCDOOR", "Level 2")).toBe(true);
+    expect(matchesPart(door, "fire", "IFCDOOR", "Level 1")).toBe(false);
+  });
+  it("allows a display label and a local ID", () => {
+    expect(matchesPart(door, "doors", "", "")).toBe(true);
+    expect(matchesPart(door, "#82", "", "")).toBe(true);
   });
 });
-
-describe("buildFinderQueries", () => {
-  it("returns no queries when everything is empty", () => {
-    expect(buildFinderQueries("", null, null)).toEqual([]);
-    expect(buildFinderQueries("   ", null, null)).toEqual([]);
+describe("spatial tree", () => {
+  it("assigns elements to ID nodes nested below an IFC category", () => {
+    const index = levelIndex({
+      category: "IFCBUILDINGSTOREY",
+      localId: null,
+      children: [
+        {
+          category: null,
+          localId: 7,
+          children: [
+            { category: "IFCDOOR", localId: null, children: [{ category: null, localId: 60 }] },
+          ],
+        },
+        { category: null, localId: 8, children: [{ category: "IFCWINDOW", localId: 61 }] },
+      ],
+    });
+    expect(index.get(60)).toBe(7);
+    expect(index.get(61)).toBe(8);
   });
-
-  it("builds an exact category query", () => {
-    const [q] = buildFinderQueries("", "IFCDOOR", null);
-    expect(q.categories).toHaveLength(1);
-    expect(q.categories![0].test("IFCDOOR")).toBe(true);
-    expect(q.categories![0].test("IFCDOORSTYLE")).toBe(false);
-  });
-
-  it("builds a case-insensitive name query from text", () => {
-    const [q] = buildFinderQueries("plywood", null, null);
-    const nameQuery = q.attributes!.queries[0];
-    expect(nameQuery.name.test("Name")).toBe(true);
-    expect((nameQuery.value as RegExp).test("Wall PLYWOOD panel")).toBe(true);
-  });
-
-  it("builds a storey relation query", () => {
-    const [q] = buildFinderQueries("", null, "Level 2");
-    expect(q.relation).toBeDefined();
-    expect(q.relation!.name).toBe("ContainedInStructure");
-    const storeyName = q.relation!.query!.attributes!.queries[0];
-    expect((storeyName.value as RegExp).test("Level 2")).toBe(true);
-    expect((storeyName.value as RegExp).test("Level 20")).toBe(false);
-  });
-
-  it("combines all three filters into one query (AND)", () => {
-    const [q] = buildFinderQueries("fire", "IFCDOOR", "Level 2");
-    expect(q.categories).toBeDefined();
-    expect(q.attributes).toBeDefined();
-    expect(q.relation).toBeDefined();
+  it("retains direct storey IDs and leaves unassigned elements out", () => {
+    const index = levelIndex({
+      category: "IFCBUILDING",
+      localId: 1,
+      children: [
+        {
+          category: "IFCBUILDINGSTOREY",
+          localId: 2,
+          children: [{ category: "IFCWALL", localId: 5 }],
+        },
+        { category: "IFCSITE", localId: 6 },
+      ],
+    });
+    expect(index.get(5)).toBe(2);
+    expect(index.has(6)).toBe(false);
   });
 });
