@@ -232,6 +232,12 @@ header {
 #files {
   min-width: 0;
 }
+.brand,
+#utility,
+#open {
+  flex: none;
+  white-space: nowrap;
+}
 #files button {
   font-weight: 600;
   font-size: 14px;
