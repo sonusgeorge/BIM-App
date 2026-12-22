@@ -43,7 +43,7 @@ export function setupMeasurements(viewer: Viewer, activeUnits: () => ModelUnits)
   window.addEventListener("keydown", (event) => {
     if (
       (event.target as Element).closest("input,textarea,select,button") ||
-      document.querySelector("dialog")
+      document.querySelector("dialog[open]")
     )
       return;
     if (event.key === "Enter" && area.enabled) area.endCreation();

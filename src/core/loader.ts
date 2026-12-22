@@ -4,6 +4,7 @@ import type { Viewer } from "./viewer";
 import { isProbablyIfc, isRevitFileName } from "./validate";
 import { cacheKey, deleteCachedFragments, getCachedFragments, putCachedFragments } from "./cache";
 import { detectUnitsFromIfc, setModelUnits } from "./units";
+import { trueNorthFromIfc } from "../studio/sun";
 
 const base = new URL(import.meta.env.BASE_URL + "wasm/", window.location.href);
 
@@ -39,6 +40,9 @@ function convert(bytes: Uint8Array, signal: AbortSignal, progress: (p: number) =
   });
 }
 
+/** Degrees from the model's north to true north, from each file's header. */
+export const northOf = new Map<string, number>();
+
 export const sampleId = "Terrace House";
 export async function loadSample(fragments: OBC.FragmentsManager) {
   const response = await fetch(new URL("terrace.frag", base));
@@ -61,7 +65,9 @@ export async function loadModelFile(
   if (!isProbablyIfc(head)) throw new Error(file.name + " is not a readable IFC export.");
   // Read actual area and volume declarations even on a cache hit. An imperial
   // length alone doesn't guarantee the quantities are in square/cubic feet.
-  setModelUnits(modelId, detectUnitsFromIfc(new TextDecoder().decode(head)));
+  const text = new TextDecoder().decode(head);
+  setModelUnits(modelId, detectUnitsFromIfc(text));
+  northOf.set(modelId, trueNorthFromIfc(text));
   const key = cacheKey(file);
   const cached = await getCachedFragments(key).catch(() => undefined);
   signal.throwIfAborted();

@@ -14,6 +14,7 @@ export function heightSlice(
   viewer: Viewer,
   plans: FloorPlansApi,
   units: () => ModelUnits,
+  opening: () => void,
 ) {
   const plane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 0);
   const renderer = viewer.world.renderer!;
@@ -62,6 +63,7 @@ export function heightSlice(
       }
       const box = bounds(viewer);
       if (box.isEmpty()) return;
+      opening();
       bottom = box.min.y;
       height = Math.max(0.01, box.max.y - bottom);
       floors.replaceChildren(new Option("Custom height", ""));

@@ -2,7 +2,7 @@ import "./style.css";
 import * as OBF from "@thatopen/components-front";
 import * as THREE from "three";
 import { createViewer } from "./core/viewer";
-import { initLoading, loadModelFile, loadSample, sampleId } from "./core/loader";
+import { initLoading, loadModelFile, loadSample, northOf, sampleId } from "./core/loader";
 import { pruneStaleCache } from "./core/cache";
 import { getModelUnits } from "./core/units";
 import { modelUrlFromSearch, fetchModelFile } from "./core/remote";
@@ -24,13 +24,22 @@ import { inspector } from "./ui/panels/properties";
 import { explorer } from "./ui/panels/tree";
 import { setupViews } from "./ui/panels/plans";
 import { quantities } from "./ui/panels/quantities";
+import { Studio } from "./studio";
+import { studioPanels } from "./ui/studio";
+import { setupPicking } from "./features/pointer";
+import { filmMode, walkMode } from "./ui/tour";
+import { askBar } from "./ui/ask";
+import { interpreter } from "./ui/commands";
 
 async function main() {
   const ui = createLayout(document.querySelector("#app")!);
   const { get, viewport } = ui;
   const viewer = createViewer(viewport);
   const fragments = initLoading(viewer);
+  if (import.meta.env.DEV) Object.assign(window, { viewer, fragments });
   const ground = setupGround(viewer);
+  const studio = new Studio(viewer);
+  if (import.meta.env.DEV) Object.assign(window, { studio });
   setupSelection(viewer);
   const highlighter = viewer.components.get(OBF.Highlighter);
   highlighter.multiple = "ctrlKey";
@@ -66,9 +75,14 @@ async function main() {
       clear();
       actions.a();
     },
+    () => run(studio.syncVisibility()),
   );
   const inspect = inspector(get("#properties"), pick, clear);
   const setReport = quantities(get("#quantities"), pick);
+  const seen = async () => {
+    await tree.sync();
+    await studio.syncVisibility();
+  };
   const actions = {
     f: () =>
       run(
@@ -81,10 +95,26 @@ async function main() {
           await frame(viewer, box.isEmpty() ? undefined : box);
         })(),
       ),
-    h: () => run(hideSelected(viewer).then(tree.sync)),
-    i: () => run(isolateSelected(viewer).then(tree.sync)),
-    a: () => run(showAll(viewer).then(tree.sync)),
-    escape: clear,
+    h: () => run(hideSelected(viewer).then(seen)),
+    i: () => run(isolateSelected(viewer).then(seen)),
+    a: () => {
+      if (studio.focused) studio.focus(null);
+      run(showAll(viewer).then(seen));
+    },
+    w: () => {
+      if (studio.on && studio.available) run(walking.start());
+    },
+    x: () => {
+      const chosen = highlighter.selection.select ?? {};
+      if (studio.focused) studio.focus(null);
+      else if (Object.values(chosen).some((s) => s.size))
+        studio.focus((p, model) => !!chosen[model]?.has(p.id));
+      enableNow();
+    },
+    escape: () => {
+      if (studio.focused) studio.focus(null);
+      clear();
+    },
     "/": () => {
       document.body.classList.remove("focus");
       ui.left.toggle(true);
@@ -92,21 +122,82 @@ async function main() {
       tree.focus();
     },
   };
+  // The studio has a real ground; the drawing grid belongs to the plain look.
+  let wantsGrid = true;
+  const grid = {
+    get visible() {
+      return wantsGrid;
+    },
+    set visible(value) {
+      wantsGrid = value;
+      ground.grid.visible = value && !studio.on;
+    },
+  };
   const enable = toolbar(
     ui,
     viewer,
     tools,
     plans,
-    ground.grid,
+    grid,
     actions,
     () => {
       endSlice();
       cuts.clearAll();
     },
     measure.clearAll,
+    studio,
   );
   plans.onChanged.add(() => ground.setPlan(!!plans.activeId));
-  const endSlice = heightSlice(ui, viewer, plans, () => getModelUnits(active?.model.modelId || ""));
+  const endSlice = heightSlice(
+    ui,
+    viewer,
+    plans,
+    () => getModelUnits(active?.model.modelId || ""),
+    () => panels.close(),
+  );
+  const panels = studioPanels(ui, viewer, studio, () => [...models.values()], {
+    walk: () => actions.w(),
+    film: () => void film(),
+    select: pick,
+    endSlice,
+  });
+  const settle = () => {
+    studio.finishIntro();
+    panels.close();
+    endSlice();
+    tools.deactivateAll();
+    plans.exit();
+    clear();
+    if (studio.focused) studio.focus(null);
+  };
+  const walking = walkMode(ui, viewer, studio, settle);
+  const film = filmMode(viewer, studio, () => active, settle);
+  if (import.meta.env.DEV) Object.assign(window, { walk: walking.walk, film });
+  studio.busy = () => !!tools.active;
+  setupPicking(viewer, studio, () => !!tools.active || walking.walk.active);
+  plans.onChanged.add(() => {
+    studio.suspend(!!plans.activeId);
+    // Plans switch shadows off for the plain look; the studio keeps its own.
+    studio.refresh();
+  });
+  tools.onChanged.add((id) => {
+    if (id) panels.close();
+  });
+  const relight = () => ground.update(!studio.on && !plans.activeId && !!active?.sample);
+  let picture = studio.on;
+  studio.onChanged.add(() => {
+    if (studio.on === picture) return;
+    picture = studio.on;
+    relight();
+    studio.refresh();
+    stageClass();
+  });
+  const stageClass = () => {
+    get("#stage").classList.toggle("studio", studio.on);
+    grid.visible = wantsGrid;
+  };
+  studio.refresh();
+  stageClass();
   const fileButton = button("cube", "Manage models", () => {
     if (busy) return;
     const list = el("div");
@@ -142,8 +233,63 @@ async function main() {
   open.className = "primary";
   get("#open").append(input, open);
 
+  const enableNow = () => {
+    const chosen = highlighter.selection.select ?? {};
+    enable(!!active, Object.values(chosen).some((s) => s.size));
+  };
+  const talk = interpreter({
+    active: () => active,
+    studio,
+    panels,
+    select: async (parts, zoom) => {
+      plans.exit();
+      await select(parts);
+      if (zoom) actions.f();
+    },
+    isolate: async (parts) => {
+      await select(parts);
+      actions.i();
+      actions.f();
+    },
+    hide: async (parts) => {
+      await select(parts);
+      actions.h();
+    },
+    xray: (parts) => {
+      const ids = new Set(parts.map((p) => p.id));
+      const name = active!.model.modelId;
+      studio.focus((p, model) => model === name && ids.has(p.id));
+      enableNow();
+    },
+    reset: () => {
+      panels.close();
+      endSlice();
+      cuts.clearAll();
+      clear();
+      actions.a();
+    },
+    fit: actions.f,
+    view: (name) => {
+      plans.exit();
+      run(frame(viewer, undefined, name));
+    },
+    plan: (level) => {
+      const id = level ? level : [...plans.views.list.keys()][0];
+      if (!id || !plans.views.list.has(id)) return false;
+      plans.open(id);
+      return true;
+    },
+    tool: (id) => {
+      if (tools.active !== id) tools.toggle(id);
+    },
+    walk: (level) => run(walking.start(level)),
+    film: () => void film(),
+    snapshot: () => get("#utility button").click(),
+  });
+  const ask = askBar(get("#ask"), talk.examples, talk.answer);
   function updateSelection() {
     const map = highlighter.selection.select || {};
+    studio.select(map);
     const ids = active ? map[active.model.modelId] || new Set<number>() : new Set<number>();
     const count = Object.values(map).reduce((n, s) => n + s.size, 0);
     const parts = active
@@ -153,6 +299,7 @@ async function main() {
     setReport.selection(ids);
     run(inspect(active, parts));
     enable(!!active, !!count);
+    ask.enable(!!active);
     get("#stats").textContent = count
       ? count.toLocaleString() + " selected"
       : active
@@ -187,6 +334,9 @@ async function main() {
   highlighter.events.select.onClear.add(() => queueMicrotask(updateSelection));
 
   async function close(data: Catalog) {
+    walking.walk.leave();
+    panels.close();
+    if (studio.focused) studio.focus(null);
     endSlice();
     plans.exit();
     tools.deactivateAll();
@@ -196,17 +346,21 @@ async function main() {
     await highlighter.clear("select");
     const id = data.model.modelId;
     models.delete(id);
+    studio.remove(id);
     activate(models.values().next().value);
     await fragments.core.disposeModel(id);
     await plans.refresh().catch(failure);
     ground.update(false);
     await showAll(viewer);
-    await tree.sync();
+    await seen();
     await frame(viewer);
   }
   async function ready(data: Catalog) {
     models.set(data.model.modelId, data);
-    ground.update(data.sample);
+    showProgress("Preparing the view…");
+    await studio.add(data, northOf.get(data.model.modelId) ?? 0);
+    ground.update(data.sample && !studio.on);
+    studio.refresh();
     if (data.sample) {
       const setShadow = (child: THREE.Object3D) => {
         child.castShadow = child.receiveShadow = true;
@@ -220,6 +374,7 @@ async function main() {
     ui.right.select("properties");
     activate(data);
     await frame(viewer, undefined, "Isometric", false);
+    studio.intro();
     await fragments.core.update(true);
     await plans.refresh().catch(failure);
   }

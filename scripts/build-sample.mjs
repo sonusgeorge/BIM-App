@@ -57,8 +57,8 @@ const site = entity(
   "$",
   "$",
   ".ELEMENT.",
-  "$",
-  "$",
+  "(38,43,12,0)", // Lisbon, so the sun study has a real place
+  "(-9,-8,-24,0)",
   "$",
   "$",
   "$",
@@ -102,6 +102,8 @@ const palette = {
   water: "55afbf",
   coping: "ffffff",
 };
+// Clear panes, so the furnished rooms show and glow after dark.
+const transparency = { glass: "0.68", shade: "0.55" };
 const styles = {};
 for (const [name, hex] of Object.entries(palette)) {
   const color = entity(
@@ -109,7 +111,7 @@ for (const [name, hex] of Object.entries(palette)) {
     "$",
     ...hex.match(/../g).map((c) => real(parseInt(c, 16) / 255)),
   );
-  const surface = entity("IFCSURFACESTYLESHADING", color, "0.");
+  const surface = entity("IFCSURFACESTYLESHADING", color, transparency[name] ?? "0.");
   styles[name] = entity("IFCSURFACESTYLE", quote(name), ".BOTH.", list([surface]));
 }
 const profilePlane = entity("IFCAXIS2PLACEMENT2D", point(0, 0), "$");

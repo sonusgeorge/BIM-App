@@ -5,9 +5,12 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Project state
 
 Phase 1 (core viewer) and Phase 2 (BIM data tools: sections, measurements,
-floor plans, search & filter, quantities + CSV) implemented. Design specs:
+floor plans, search & filter, quantities + CSV) implemented. The Studio
+(realistic look, daylight, floors, build replay, colours, walk, film, ask) is
+implemented on top. Design specs:
 `docs/superpowers/specs/2026-07-02-bim-viewer-design.md`,
-`docs/superpowers/specs/2026-07-03-phase2-bim-data-tools-design.md`. Plans:
+`docs/superpowers/specs/2026-07-03-phase2-bim-data-tools-design.md`,
+`docs/superpowers/specs/2026-12-22-studio-design.md`. Plans:
 `docs/superpowers/plans/`.
 
 Runtime gotchas (verified in-browser, keep these):
@@ -30,6 +33,31 @@ Runtime gotchas (verified in-browser, keep these):
   "Family:Type:<id>"; `itemTypeName` drops the id so Quantities groups by type.
 - three is pinned to exactly 0.185.0 because `@thatopen/ui-obc` 3.4.5 has an
   exact peer pin on it.
+
+Studio gotchas (`src/studio/`, verified in-browser, keep these):
+- The Studio draws its own merged copy ("twin") of each model and hides the
+  original. The library's `FastModelPicker` skips hidden models, so
+  `Studio.lendOriginals` shows them for the length of a pick. Without it,
+  measuring and sectioning silently do nothing.
+- `RendererWith2D` sets `position: relative` inline on `#canvas`, so the CSS must
+  give it a height; `inset: 0` alone leaves it stuck at the old height.
+- The library takes the camera aspect from the window until its resize observer
+  fires. `Studio.matchSize` corrects size and aspect every frame, except while
+  `holdSize` draws the film at exactly 1920x1080.
+- `Stage` keeps the direction to the sun apart from the light's position, which
+  moves to fit the shadow box around the model.
+- The film is a pure function of time, encoded frame by frame with `mediabunny`.
+  Do not go back to `MediaRecorder`: it records wall-clock time and stutters.
+- Lazily loaded dependencies must be in `optimizeDeps.include`, or the dev page
+  reloads on first use.
+- `.ask` is a `<dialog>` that is always in the page. Test for `dialog[open]`,
+  never `dialog`, or every shortcut goes dead.
+- Storey elevations are not floor heights: split-level models have floors 0.7 m
+  below the named level (`Walk.spot`).
+- Plans use the plain look: `studio.suspend(true)` while one is open.
+- The app's browser pane throttles animation. Step frames with
+  `viewer.world.renderer.update()` when testing; dev builds expose `viewer`,
+  `studio`, `walk` and `film` on `window`.
 
 Revit integration: `revit/pyrevit/BIMViewer.extension` (pyRevit button "Open
 in Viewer": exports IFC, serves it on 127.0.0.1, opens the viewer with
@@ -64,7 +92,7 @@ Company's open source stack:
   browser via WebAssembly and converted to the Fragments format; no backend, no
   accounts, no paid services. This zero-cost constraint is a hard requirement.
 - **Structure:** `src/core/` (scene/camera/loading), `src/features/` (one
-  folder per feature), `src/ui/` (layout/panels), `src/main.ts` (wiring)
+  folder per feature), `src/studio/` (realistic renderer, sun, walk, film), `src/ui/` (layout/panels), `src/main.ts` (wiring)
 - **Phases:** 1) core viewer (load IFC, navigate, model tree, properties,
   hide/isolate) → 2) sections, measurements, floor plans, search, quantities →
   3) free static deployment

@@ -13,6 +13,9 @@ export function setupSections(viewer: Viewer, viewport: HTMLElement): SectionsAp
 
   const clipper = components.get(OBC.Clipper);
   clipper.enabled = false;
+  // A quiet sheet: the building is the picture, not the cutting plane.
+  clipper.material.color.set(0x255de9);
+  clipper.material.opacity = 0.07;
 
   // Fill open faces at the cut so thin walls read clearly in plan.
   const styler = components.get(OBF.ClipStyler);
@@ -35,7 +38,7 @@ export function setupSections(viewer: Viewer, viewport: HTMLElement): SectionsAp
   window.addEventListener("keydown", (event) => {
     if (
       (event.target as Element).closest("input,textarea,select") ||
-      document.querySelector("dialog")
+      document.querySelector("dialog[open]")
     )
       return;
     if (clipper.enabled && event.key === "Delete") void clipper.delete(world);

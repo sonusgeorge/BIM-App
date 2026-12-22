@@ -6,6 +6,7 @@ import type { FloorPlansApi } from "../features/floorplans";
 import { button, el, icon } from "./icons";
 import { menu, help, type Layout } from "./layout";
 import { run, showStatus } from "./status";
+import type { Studio } from "../studio";
 
 export function toolbar(
   ui: Layout,
@@ -16,7 +17,13 @@ export function toolbar(
   actions: Record<string, () => void>,
   clearCuts: () => void,
   clearMeasures: () => void,
+  studio: Studio,
 ) {
+  studio.onChanged.add(() => {
+    xray.setAttribute("aria-pressed", String(studio.focused));
+    if (studio.focused) xray.disabled = false;
+    xray.hidden = !studio.on || !studio.available;
+  });
   const { get } = ui;
   const stage = get("#stage"),
     dock = get("#dock");
@@ -32,7 +39,7 @@ export function toolbar(
   });
   const snapshot = button("camera", "Save view as PNG", () => {
     const renderer = viewer.world.renderer!.three;
-    renderer.render(viewer.world.scene.three, viewer.world.camera.three);
+    studio.renderNow();
     const canvas = el("canvas");
     canvas.width = renderer.domElement.width;
     canvas.height = renderer.domElement.height;
@@ -66,6 +73,7 @@ export function toolbar(
   dock.append(el("i"));
   const hide = group("hide", "eye-slash", "Hide", "Hide selection (H)", actions.h);
   const isolate = group("isolate", "cube-focus", "Isolate", "Isolate selection (I)", actions.i);
+  const xray = group("xray", "cube-transparent", "X-ray", "X-ray around the selection (X)", actions.x);
   group("all", "eye", "Show all", "Show all (A)", actions.a);
   const clear = group("clear", "eraser", "Clear", "Clear cuts or measurements", () => {
     const list = el("div");
@@ -95,6 +103,7 @@ export function toolbar(
   const update = () => {
     for (const b of dock.querySelectorAll("button"))
       b.setAttribute("aria-pressed", String(b.dataset.id === (tools.active || "select")));
+    xray.setAttribute("aria-pressed", String(studio.focused));
     hint.hidden = !tools.active;
     if (tools.active) {
       hint.textContent = {
@@ -127,6 +136,16 @@ export function toolbar(
       ),
       el("hr"),
     );
+    if (studio.available)
+      list.append(
+        button(
+          studio.enabled ? "blueprint" : "sun-horizon",
+          "Change the look",
+          () => studio.setEnabled(!studio.enabled),
+          studio.enabled ? "Plain technical look" : "Realistic look",
+        ),
+        el("hr"),
+      );
     for (const key of Object.keys(directions) as (keyof typeof directions)[]) {
       list.append(button(key === "Isometric" ? "cube" : "square", key, () => choose(key), key));
     }
@@ -189,7 +208,8 @@ export function toolbar(
       e.altKey ||
       e.metaKey ||
       e.repeat ||
-      document.querySelector("dialog,.popover") ||
+      document.querySelector("dialog[open],.popover,.screening") ||
+      document.body.classList.contains("walking") ||
       (e.target as Element).closest("input,textarea,select,[contenteditable]")
     )
       return;
@@ -219,6 +239,7 @@ export function toolbar(
   return (loaded: boolean, selected: boolean) => {
     dock.hidden = !loaded;
     hide.disabled = isolate.disabled = !selected;
+    xray.disabled = !selected && !studio.focused;
     snapshot.disabled = !loaded;
   };
 }

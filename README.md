@@ -18,6 +18,31 @@ closes files. To return to the sample, close the models and use the same menu.
 From Revit, use **BIM Viewer → Open in Viewer**. See [the pyRevit guide](revit/README.md).
 The browser reads an IFC snapshot. Repeat the export after editing the Revit model.
 
+## See the building
+
+The bar above the model holds the presentation tools. Everything runs on your
+own graphics card, and nothing is uploaded.
+
+- **Daylight** puts the sun where it really is for the date, time and place, with
+  shadows to match. The place comes from the IFC file, or pick a city. Play a full
+  day, or stop after sunset to see the rooms lit.
+- **Floors** lifts the storeys apart. Click a floor's name to see it alone.
+- **Build** replays the construction. The order is estimated from storey and
+  element type. It is not a programme.
+- **Colours** paints the model by storey, category or type, with a count for each.
+- **Walk** puts you inside at eye height. Drag to look, use W A S D to move, or
+  double-click where you want to go. Choose a floor from the bar at the bottom.
+- **Film** makes a 38-second Full HD video of the model to save and share. It is an
+  MP4 in current Chrome and Edge. Browsers without a video encoder play it on
+  screen without saving.
+- **X-ray** (X) turns everything except the selection to glass.
+- **Ask** (Ctrl+K) takes plain requests: "windows on level 2", "x-ray the
+  furniture", "sunset in December", "total area of walls". It matches words against
+  the model on your computer. It is not an online AI service.
+
+For the previous flat look, open the view menu (**Perspective**) and choose the
+plain technical look. Floor plans always use it.
+
 ## Try a review
 
 1. Choose **Cutaway** and drag the height slider, or pick a level. The height is
@@ -42,6 +67,9 @@ The browser reads an IFC snapshot. Repeat the export after editing the Revit mod
 | D, M | Measure distance or area. Double-click points and press Enter to finish an area |
 | S | Section tool. Double-click a face and drag the arrow |
 | Esc | Finish the active tool or clear the selection |
+| X | X-ray the selection |
+| W | Walk through the building |
+| Ctrl+K | Ask or tell the viewer |
 | Space, ? | Focus mode, keyboard help |
 
 ## Data and limitations

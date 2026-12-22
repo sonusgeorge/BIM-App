@@ -18,7 +18,8 @@ const names = `cube cube-focus cube-transparent caret-down caret-right caret-lef
  door square hash info shield-check lock-simple
  path arrow-left arrow-right arrow-up arrow-down dots-three elevator blueprint
  map-trifold corners-out arrows-out-simple selection-plus circle-dashed
- circle-half warning-circle link-simple`.split(/\s+/);
+ circle-half warning-circle link-simple sun-horizon crane paint-brush
+ person-simple-walk film-slate play pause map-pin sparkle stop record chats-circle steps`.split(/\s+/);
 const out = {};
 for (const name of names) {
   if (!icons[name]) {

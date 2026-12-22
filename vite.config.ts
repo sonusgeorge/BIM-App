@@ -57,6 +57,8 @@ export default defineConfig({
     },
   ],
   optimizeDeps: {
+    // Loaded on first use; found late, they would make the dev page reload.
+    include: ["mediabunny", "three-mesh-bvh"],
     // Dev-server pre-bundling has its own resolver; apply the same redirect.
     rolldownOptions: {
       plugins: [

@@ -13,6 +13,7 @@ export function explorer(
   select: (parts: Part[]) => void,
   isolate: (parts: Part[]) => void,
   clear: () => void,
+  changed: () => void,
 ) {
   const { wrap, input } = field("Search elements");
   const filter = el("div", "filter");
@@ -53,6 +54,7 @@ export function explorer(
                 if (off) hidden.delete(p.id);
                 else hidden.add(p.id);
               render();
+              changed();
             }),
         );
       },

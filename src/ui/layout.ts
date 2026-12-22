@@ -10,7 +10,7 @@ export function createLayout(root: HTMLElement) {
         <path fill="white" d="m7 10 11-6 2.7 1.5-11 6zM24 21l6-3.5v3L24 24z"/></svg>
         <span>BIM <b>Viewer</b></span></div>
       <i></i><div id="files"></div>
-      <div class="spacer"></div><div id="utility"></div><i></i><div id="open"></div>
+      <div class="spacer"></div><div id="ask"></div><div id="utility"></div><i></i><div id="open"></div>
     </header>
     <main>
       <aside class="left">
@@ -125,6 +125,9 @@ export function help() {
   for (const [action, key] of [
     ["Orbit / pan / zoom", "Drag / right drag / scroll"],
     ["Select multiple", "Ctrl + click"],
+    ["Ask or tell the viewer", "Ctrl + K"],
+    ["Walk through the building", "W"],
+    ["X-ray around the selection", "X"],
     ["Search model", "/"],
     ["Fit model or selection", "F"],
     ["Hide / isolate / show all", "H / I / A"],

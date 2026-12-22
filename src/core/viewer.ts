@@ -5,6 +5,8 @@ import * as OBF from "@thatopen/components-front";
 export interface Viewer {
   components: OBC.Components;
   world: OBC.SimpleWorld<OBC.SimpleScene, OBC.OrthoPerspectiveCamera, OBC.SimpleRenderer>;
+  /** Lets the studio report the space a model takes while its floors are lifted. */
+  extent?: (box: THREE.Box3) => THREE.Box3;
 }
 
 export function createViewer(container: HTMLElement): Viewer {

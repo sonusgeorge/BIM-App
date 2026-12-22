@@ -22,7 +22,7 @@ export function bounds(viewer: Viewer) {
 // Fit the projected corners, leaving room for the toolbar on short screens.
 export async function frame(
   viewer: Viewer,
-  box = bounds(viewer),
+  box = viewer.extent?.(bounds(viewer)) ?? bounds(viewer),
   view?: keyof typeof directions,
   animate = true,
 ) {
